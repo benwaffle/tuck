@@ -390,3 +390,27 @@ func TestUntimedStops(t *testing.T) {
 		t.Errorf("B, nine tenths of the way, is reached after %d s of 1200", got)
 	}
 }
+
+func TestScheduleSourceChanged(t *testing.T) {
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for _, n := range []string{"stops.txt", "trips.txt", "stop_times.txt"} {
+		z.Create(n)
+	}
+	z.Close()
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++; w.Write(b.Bytes()) }))
+	defer srv.Close()
+	a := &App{dir: t.TempDir(), retry: map[string]time.Time{}}
+	os.Mkdir(a.dir+"/gtfs", 0o755)
+	os.WriteFile(a.dir+"/gtfs/x.zip", []byte("fresh, but from who knows where"), 0o644)
+	for i, c := range []struct {
+		url  string
+		want int
+	}{{"/old", 1}, {"/old", 1}, {"/new", 2}, {"/new", 2}} {
+		a.download(t.Context(), []FeedDef{{Name: "x", NS: "x", URLs: []string{srv.URL + c.url}}})
+		if hits != c.want {
+			t.Errorf("step %d: %d downloads, want %d", i, hits, c.want)
+		}
+	}
+}

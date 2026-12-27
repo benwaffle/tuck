@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -44,7 +45,10 @@ func (a *App) download(ctx context.Context, feeds []FeedDef) {
 			every = 6 * time.Hour // carries the coming week's service changes
 		}
 		st, err := os.Stat(path)
-		if err == nil && time.Since(st.ModTime()) < every {
+		from := []byte(strings.Join(f.URLs, "\n"))
+		was, _ := os.ReadFile(path + ".from")
+		// a copy from a source since replaced is no good, however recent
+		if err == nil && time.Since(st.ModTime()) < every && bytes.Equal(was, from) {
 			continue
 		}
 		mu.Lock()
@@ -63,6 +67,9 @@ func (a *App) download(ctx context.Context, feeds []FeedDef) {
 				a.retry[f.Name] = time.Now().Add(30 * time.Minute)
 				mu.Unlock()
 				return
+			}
+			if err := os.WriteFile(path+".from", from, 0o644); err != nil {
+				log.Printf("schedule %s: %v", f.Name, err)
 			}
 			if changed {
 				a.dirty.Store(true)
