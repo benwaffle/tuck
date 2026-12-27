@@ -36,9 +36,9 @@ The Docker build does this by itself. By hand (needs g++, libosmium2-dev, osmium
 
 **Fly.io**: about 900 MB of memory at the busiest, so `fly.toml` asks for 2 GB.
 
-    fly apps create tuck-ben        # or change the name in fly.toml
-    fly tokens create deploy -a tuck-ben | gh secret set FLY_API_TOKEN     # CI then deploys every push to main
-    fly secrets set -a tuck-ben NJT_USERNAME=... NJT_PASSWORD=...          # optional
+    fly apps create tuck        # or change the name in fly.toml
+    fly tokens create deploy -a tuck | gh secret set FLY_API_TOKEN     # CI then deploys every push to main
+    fly secrets set -a tuck NJT_USERNAME=... NJT_PASSWORD=...          # optional
 
 Or by hand: `fly deploy --ha=false`.
 

@@ -1,4 +1,4 @@
-app = "tuck-ben"
+app = "tuck"
 primary_region = "ewr"
 
 [build]
