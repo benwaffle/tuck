@@ -17,6 +17,7 @@ const paths = { // Lucide
   bike: 'M22 17.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M9 17.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0M12 17.5V14l-3-3 4-3 2 3h2',
   walk: 'M13 4.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M8 21l3-7-2-2 1-5 3 1 2 3 3 1M13 21l-2-7M10 7l-3 2-1 3', train: 'M8 3h8a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4M4 11h16M12 3v8M8 21l-2-3M18 18l2 3M8 14h.01M16 14h.01',
   home: 'M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 21v-8h6v8', star: 'M12 2.500l2.900 6.100 6.600.900-4.800 4.600 1.200 6.600L12 17.500l-5.900 3.200 1.200-6.600L2.500 9.500l6.600-.900z', plus: 'M12 5v14M5 12h14', edit: 'M12 20h9M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4z', ferry: 'M12 3v5M5 13V8h14v5M3 13l9-3 9 3-2 6H5zM2 21c2 0 2-1 5-1s3 1 5 1 2-1 5-1 3 1 5 1', bus: 'M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2M4 11h16M7 17v3M17 17v3M8 14h.01M16 14h.01', pin: 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  up: 'M3 19l6-9 4 5 3-4 5 8z', lane: 'M6 21 9 3M18 21 15 3M12 4v3M12 11v3M12 18v3',
   work: 'M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2', nav: 'M3 11l19-9-9 19-2-8z',
 };
 const icon = n => {
@@ -73,7 +74,7 @@ function startMap() {
   for (const n of ['touchend', 'touchcancel', 'touchmove', 'movestart']) map.on(n, () => clearTimeout(hold));
   map.on('styleimagemissing', e => { if (e.id[0] === '{') map.addImage(e.id, sign(JSON.parse(e.id)), { pixelRatio: 3 }); });
   // the closest stop within a fingertip, or a few pixels of a mouse
-  const stopAt = (p, r) => map.getLayer('stations') && map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ['picked', 'stations', 'buses', 'changes'] }).filter(f => f.properties.id)
+  const stopAt = (p, r) => map.getLayer('stations') && map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ['picked', 'stations', 'buses', 'changes', 'mids'] }).filter(f => f.properties.id)
     .sort((a, b) => far(a, p) - far(b, p))[0]?.properties.id;
   const far = (f, p) => { const q = map.project(f.geometry.coordinates), o = f.properties.off || [0, 0]; return Math.hypot(q.x - p.x, q.y - p.y + (typeof o === 'string' ? JSON.parse(o) : o)[1] * Math.min(1, Math.max(0, (17 - map.getZoom()) / 3))); };
   map.on('click', e => { const id = stopAt(e.point, matchMedia('(pointer: coarse)').matches ? 10 : 2); if (id) openStation(id); });
@@ -97,13 +98,23 @@ function layers() {
   const ink = dark.matches ? '#f2f2ef' : '#15181b';
   map.addLayer({ id: 'walk', type: 'line', source: 'trip', filter: ['==', ['get', 'm'], 'walk'], layout: round, paint: { 'line-color': dark.matches ? '#b9c0c8' : '#5a626b', 'line-width': 5, 'line-dasharray': [0.1, 2] } });
   map.addSource('changes', { type: 'geojson', data: fc(changes) });
-  map.addLayer({ id: 'changes', type: 'circle', source: 'changes', paint: { 'circle-radius': ['case', ['get', 'big'], 6, 3.5], 'circle-color': '#fff', 'circle-stroke-color': '#15181b', 'circle-stroke-width': ['case', ['get', 'big'], 3, 1.5] } });
+  map.addLayer({ id: 'changes', type: 'circle', source: 'changes', filter: ['!', ['has', 'mid']], paint: { 'circle-radius': ['case', ['get', 'big'], 6, 3.5], 'circle-color': '#fff', 'circle-stroke-color': '#15181b', 'circle-stroke-width': ['case', ['get', 'big'], 3, 1.5] } });
   // names point inward, away from the edges of the map
-  for (const east of [false, true]) map.addLayer({ id: east ? 'names-e' : 'names', type: 'symbol', source: 'changes', filter: ['==', ['get', 'east'], east], layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 14, 'text-max-width': 9, 'text-variable-anchor': east ? ['right', 'top-right', 'bottom-right', 'top', 'bottom', 'left'] : ['left', 'top-left', 'bottom-left', 'top', 'bottom', 'right'], 'text-radial-offset': .9, 'text-justify': 'auto', 'text-overlap': 'always', 'text-padding': 3 }, paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 2.5 } });
+  for (const east of [false, true]) map.addLayer({ id: east ? 'names-e' : 'names', type: 'symbol', source: 'changes', filter: ['all', ['!', ['has', 'mid']], ['==', ['get', 'east'], east]], layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 14, 'text-max-width': 9, 'text-variable-anchor': east ? ['right', 'top-right', 'bottom-right', 'top', 'bottom', 'left'] : ['left', 'top-left', 'bottom-left', 'top', 'bottom', 'right'], 'text-radial-offset': .9, 'text-justify': 'auto', 'text-overlap': 'always', 'text-padding': 3 }, paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 2.5 } });
+  map.addLayer({ id: 'mids', type: 'circle', source: 'changes', minzoom: 11.5, filter: ['has', 'mid'], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11.5, 2, 14, 3.5], 'circle-color': '#fff', 'circle-stroke-color': '#15181b', 'circle-stroke-width': 1.5 } }, 'changes');
+  map.addLayer({ id: 'names-mid', type: 'symbol', source: 'changes', minzoom: 12.5, filter: ['has', 'mid'], layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12.5, 'text-max-width': 9, 'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': .7, 'text-justify': 'auto' }, paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 2 } }, 'names');
+  const ls = map.getStyle().layers.filter(l => !['case', 'line', 'walk'].includes(l.id)), under = ls[ls.findLastIndex(l => ['line', 'fill', 'fill-extrusion'].includes(l.type)) + 1]?.id; // over the streets, under the names
+  map.addSource('subway', { type: 'geojson', data: fc(subway) });
+  const wide = ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 2.6, 16, 5], step = k => ['interpolate', ['linear'], ['zoom'], 10, ['*', ['get', 'off'], 1.4 * k], 13, ['*', ['get', 'off'], 2.6 * k], 16, ['*', ['get', 'off'], 5 * k]];
+  map.addLayer({ id: 'subway', type: 'line', source: 'subway', layout: round, paint: { 'line-color': ['get', 'c'], 'line-width': wide, 'line-offset': step(1.15), 'line-opacity': dark.matches ? .75 : .8 } }, under);
   others();
 }
+let subway = []; // every line, for when no trip is showing
+async function loadLines() {
+  try { subway = (await api('/api/lines')).map(l => ({ type: 'Feature', properties: { c: hue({ ...l, kind: 'subway' }), off: l.off }, geometry: { type: 'LineString', coordinates: lonlat(l.g) } })); map?.getSource('subway')?.setData(fc(subway)); } catch { setTimeout(loadLines, 30000); }
+}
 // While a trip is on the map, the stops around the rider only get in its way.
-const others = () => ['buses', 'stations'].forEach(l => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', drawn.length ? 'none' : 'visible'));
+const others = () => ['subway', 'buses', 'stations'].forEach(l => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', drawn.length ? 'none' : 'visible'));
 // Where the rider gets on, changes and gets off. Getting off and on again at one station is one point.
 function stopsOf(j) {
   const out = [];
@@ -124,7 +135,7 @@ function draw(j, fit = true) {
   if (!map) return;
   marks.forEach(m => m.remove()); marks = [];
   drawn = j ? j.legs.map(l => ({ type: 'Feature', properties: { m: l.m, c: l.m === 'bike' ? bikeHue() : hue(l) }, geometry: { type: 'LineString', coordinates: lonlat(l.g) } })) : [];
-  changes = j ? stopsOf(j) : [];
+  changes = j ? [...j.legs.flatMap(l => (l.stops || []).filter(x => x.lat).map(x => ({ type: 'Feature', properties: { id: x.id, name: x.name, mid: true, east: false }, geometry: { type: 'Point', coordinates: [x.lon, x.lat] } }))), ...stopsOf(j)] : [];
   map.getSource('trip')?.setData(fc(drawn)); map.getSource('changes')?.setData(fc(changes)); others();
   if (!j) return;
   const all = j.legs.flatMap(l => lonlat(l.g));
@@ -343,7 +354,7 @@ function remember(p) { if (p.here) return; store.set('recent', [p, ...store.get(
 function times(l, reach = 0) {
   const t = l.times, i = t.findIndex(x => x.t - now() > reach), at = i < 0 ? 0 : i;
   const txt = x => until(x.t).replace(/ [AP]M$/, '');
-  return h('span', { class: 'times' }, t.slice(0, at).map(x => h('s', {}, txt(x).replace(' min', ''))), h('b', { class: i >= 0 && t[at].live && 'live' }, txt(t[at])), t.slice(at + 1, 3).map(x => h('span', { class: 'dim small' }, txt(x).replace(' min', ''))));
+  return h('span', { class: 'times' }, t.slice(0, at).map(x => h('s', {}, txt(x).replace(' min', 'm'))), h('b', { class: i >= 0 && t[at].live && 'live' }, txt(t[at])), t.slice(at + 1, 3).map(x => h('span', { class: 'dim small' }, txt(x).replace(' min', 'm'))));
 }
 const lineRow = (l, reach, under) => h('div', { class: 'dep' }, badge(l), h('span', { class: 'head' }, l.head, (l.by || under) && h('small', {}, [l.by, under].filter(Boolean).join(' · '))), times(l, reach));
 const fresh = b => ({ ...b, lines: b.lines.map(l => ({ ...l, times: l.times.filter(t => t.t > now() - 20) })).filter(l => l.times.length) });
@@ -355,7 +366,7 @@ function home() {
   const reach = b => rideMins(b.dist) * 60 + FOLD;
   const paint = () => {
     if (!data) return;
-    const l = data.map(fresh).filter(b => b.lines.length), rail = l.filter(b => b.kind !== 'bus'), seen = new Set(), bus = [];
+    const l = data.filter(b => !b.quiet).map(fresh).filter(b => b.lines.length), rail = l.filter(b => b.kind !== 'bus'), seen = new Set(), bus = [];
     // a bus route once in each direction, at its closest stop
     for (const b of l.filter(b => b.kind === 'bus')) for (const x of b.lines) { const k = x.route + x.head; if (!seen.has(k)) { seen.add(k); bus.push([b, x]); } }
     const open = b => () => openStation(b.id), n = more ? 9 : 3;
@@ -530,7 +541,7 @@ function showTrip(s, j) {
   const gaps = legs.map((l, i) => i ? l.st - legs[i - 1].en : 0), firstRide = legs.findIndex(l => l.m === 'ride');
   // shift the walking and riding around live train times
   const settle = () => {
-    st.forEach((x, i) => { const l = rides[i]; if (!x || x.state === 'gone') return; l.state = x.state; if (x.st) l.st = x.st; if (x.en) l.en = x.en; l.live = x.state === 'live'; l.delay = x.delay || 0; l.next = x.next || l.next; });
+    st.forEach((x, i) => { const l = rides[i]; if (!x || x.state === 'gone') return; l.state = x.state; if (x.st) l.st = x.st; if (x.en) { l.stops?.forEach(p => { if (p.t) p.t += x.en - l.en; }); l.en = x.en; } l.live = x.state === 'live'; l.delay = x.delay || 0; l.next = x.next || l.next; });
     for (let i = firstRide - 1; i >= 0; i--) { const d = legs[i].en - legs[i].st, g = gaps[i + 1]; legs[i].en = legs[i + 1].st - g; legs[i].st = legs[i].en - d; }
     for (let i = firstRide + 1; firstRide >= 0 && i < legs.length; i++) if (legs[i].m !== 'ride') { const d = legs[i].en - legs[i].st; legs[i].st = legs[i - 1].en + (legs[i - 1].m === 'ride' ? Math.min(gaps[i], 480) : gaps[i]); legs[i].en = legs[i].st + d; }
   };
@@ -552,15 +563,14 @@ function showTrip(s, j) {
   const what = (l, i) => {
     if (l.m !== 'ride') {
       const n = legs[i + 1];
-      return [h('b', {}, `${l.m === 'bike' ? 'Ride' : 'Walk'} to ${n?.m === 'ride' ? n.from : s.to?.name && !s.to.here ? s.to.name : 'your destination'}`), h('div', { class: 'dim small' }, [`${mins(l.en - l.st) || 1} min`, miles(l.len || 0), l.m === 'bike' && l.up > 8 && `${Math.round(l.up * 3.28 / 10) * 10} ft climb`, l.m === 'bike' && l.lane >= .3 && `${Math.round(l.lane * 100)}% bike lanes`].filter(Boolean).join(' · ')), l.via && h('div', { class: 'dim small' }, l.via.split(', ').join(' → '))];
+      return [h('b', {}, `${l.m === 'bike' ? 'Ride' : 'Walk'} to ${n?.m === 'ride' ? n.from : s.to?.name && !s.to.here ? s.to.name : 'your destination'}`), h('div', { class: 'facts' }, h('b', {}, `${mins(l.en - l.st) || 1} min`), h('span', {}, miles(l.len || 0)), l.m === 'bike' && l.up > 8 && h('span', {}, icon('up'), `${Math.round(l.up * 3.28 / 10) * 10} ft climb`), l.m === 'bike' && l.lane >= .3 && h('span', { class: l.lane >= .6 && 'good' }, icon('lane'), `${Math.round(l.lane * 100)}% bike lanes`)), l.via && h('div', { class: 'via' }, l.via.split(', ').map((x, i) => [i ? icon('next') : null, h('span', {}, x)]))];
     }
     const n = (l.stops?.length || 0) + 1, then = (l.next || []).filter(n => n.t > l.st + 20).slice(0, 2);
-    return [h('b', { class: 'stop' }, l.from), h('button', { class: 'row ride', onclick: () => openRun(l.trip, l.froms, l.st) }, badge(l), h('span', { class: 'head' }, l.head, l.by && h('small', {}, l.by)),
-      punctual(l), icon('next')),
-      h('button', { class: 'also', onclick: () => go({ name: 'upcoming', leg: { route: l.route, kind: l.kind, from: l.from, to: l.to, froms: l.froms, tos: l.tos, st: l.st, walk: legs[i - 1] ? legs[i - 1].en - legs[i - 1].st : 0 } }) }, then.length ? h('span', { class: 'dim' }, 'Or ', then.map((n, i) => [i ? ', ' : '', h('span', { class: n.live && 'live' }, `${n.route === l.route ? '' : n.route + ' '}${clock(n.t).replace(/ [AP]M/, '')}`)])) : null, h('b', {}, 'All departures'), icon('next')),
+    return [h('b', { class: 'stop end' }, l.from), h('div', { class: 'ridebox' }, h('button', { class: 'row ride', onclick: () => openRun(l.trip, l.froms, l.st) }, badge(l), h('span', { class: 'head' }, l.head, h('small', {}, l.by && `${l.by} · `, punctual(l))), icon('next')),
+      h('button', { class: 'also', onclick: () => go({ name: 'upcoming', leg: { route: l.route, kind: l.kind, from: l.from, to: l.to, froms: l.froms, tos: l.tos, st: l.st, walk: legs[i - 1] ? legs[i - 1].en - legs[i - 1].st : 0 } }) }, then.length ? h('span', { class: 'dim' }, 'Or ', then.map((n, i) => [i ? ', ' : '', h('span', { class: n.live && 'live' }, `${n.route === l.route ? '' : n.route + ' '}${clock(n.t).replace(/ [AP]M/, '')}`)])) : null, h('b', {}, 'All departures'), icon('next'))),
       l.alerts?.length ? h('details', { class: 'alert', 'data-k': 'a' + i }, h('summary', {}, l.alerts.length > 1 ? `${l.alerts.length} service alerts` : 'Service alert'), l.alerts.map(x => h('p', {}, x))) : null,
-      l.stops?.length ? h('details', { 'data-k': i }, h('summary', {}, `${n} stops, ${mins(l.en - l.st)} min`), l.stops.map(x => h('p', {}, x))) : h('div', { class: 'dim small', style: 'margin:6px 0' }, `1 stop, ${mins(l.en - l.st)} min`),
-      h('div', { class: 'off' }, h('b', { class: 'stop' }, l.to), h('span', { class: 'dim small' }, `Get off at ${clock(l.en)}`))];
+      l.stops?.length ? h('details', { 'data-k': i }, h('summary', {}, icon('next'), h('b', {}, `${n} stops`), `, ${mins(l.en - l.st)} min`), l.stops.map(x => h('p', { class: x.t && x.t < now() && 'past' }, x.t && h('time', {}, clock(x.t).replace(/ [AP]M/, '')), x.name || x))) : h('div', { class: 'one' }, h('b', {}, '1 stop'), `, ${mins(l.en - l.st)} min`),
+      h('div', { class: 'off' }, h('b', { class: 'stop end' }, l.to), h('span', { class: 'dim small' }, `Get off at ${clock(l.en)}`))];
   };
   const paint = () => {
     const open = new Set([...$('view').querySelectorAll('details[open]')].map(d => d.dataset.k)), cur = current(), end = Math.max(legs.at(-1).en, 0), bad = trouble(), l = legs[cur], c = going ? cur : -1;
@@ -576,7 +586,7 @@ function showTrip(s, j) {
     } else { const t = legs[0].st - now(); top = [h('h1', {}, long(end - legs[0].st)), h('div', { class: 'dim' }, `${t < 60 ? 'Leave now' : t < 3600 ? `Leave in ${until(legs[0].st)}` : `Leave at ${clock(legs[0].st)}`} · arrive ${clock(end).replace(/ [AP]M/, '')}`)]; }
     show(h('div', { class: 'row stick' }, backBtn(), h('div', { class: 'grow' }, top), h('button', { class: `go ${going ? 'stop' : ''}`, onclick: () => { going = !going; swapState({ ...s, going }); going ? begin() : stop(); paint(); } }, going ? 'End' : [icon('nav'), 'Go'])),
       bad && h('div', { class: 'note' }, h('span', {}, bad), h('button', { onclick: replan }, 'New route')),
-      h('div', { style: 'margin-top:14px' }, legs.map((l, i) => h('div', { class: `leg ${l.m} ${i === c ? 'now' : going && i < c ? 'done' : ''}` }, h('time', {}, clock(l.st).replace(/ [AP]M/i, '')), h('div', { class: 'bar', style: `background:${l.m === 'bike' ? 'var(--bike)' : l.m === 'ride' ? hue(l) : ''}` }), h('div', { class: 'what' }, what(l, i)))),
+      h('div', { style: 'margin-top:14px' }, legs.map((l, i) => h('div', { class: `leg ${l.m} ${i === c ? 'now' : going && i < c ? 'done' : ''}` }, h('time', {}, clock(l.st).replace(/ [AP]M/i, '')), h('div', { class: 'bar', style: `background:${l.m === 'bike' ? 'var(--bike)' : l.m === 'ride' ? hue(l) : ''}` }, l.m !== 'ride' && h('span', { class: 'mode' }, icon(l.m))), h('div', { class: 'what', style: l.m === 'ride' && `--c:${hue(l)}` }, what(l, i)))),
         h('div', { class: 'leg' }, h('time', {}, clock(end).replace(/ [AP]M/i, '')), h('span', { class: 'dot b', style: 'justify-self:center;margin-top:5px' }), h('b', {}, s.to?.name || 'Destination'))));
     $('view').querySelectorAll('details').forEach(d => { d.open = open.has(d.dataset.k); });
   };
@@ -626,7 +636,7 @@ function run(s) {
     const away = x.here - n, near1 = live && mine && n > 0 && away >= 0 && x.state !== 'gone' ? (away === 0 ? `Yours is the next stop` : `${away} ${away === 1 ? 'stop' : 'stops'} before yours`) : null;
     top.replaceChildren(h('div', { class: 'row' }, badge(x), h('h1', { class: 'grow' }, x.head)), h('div', { class: 'row small', style: 'margin-top:4px' }, x.by && h('span', { class: 'dim' }, x.by), x.state !== 'gone' && x.state !== 'cancelled' && punctual(x)));
     const later = (x.later || []).filter(t => t.t > now() - 20);
-    const row = (p, i) => h('button', { class: `call ${i < n ? 'past' : ''} ${i === x.here ? 'mine' : ''} ${i === n && live ? 'next1' : ''}`, onclick: () => openStation(p.id) }, h('time', {}, p.t && !p.skip ? clock(p.t).replace(/ [AP]M/, '') : ''), h('span', { class: 'rail', style: `--c:${hue(x)}` }),
+    const row = (p, i) => h('button', { class: `call ${i < n ? 'past' : ''} ${i === x.here ? 'mine' : ''} ${i === n && live ? 'next1' : ''}`, onclick: () => openStation(p.id) }, h('time', {}, p.t && !p.skip ? clock(p.t).replace(/ [AP]M/, '') : ''), h('span', { class: 'track', style: `--c:${hue(x)}` }),
       h('span', { class: 'grow' }, p.name, i === x.here && h('small', {}, 'Your stop'), p.skip && h('small', { class: 'late' }, 'Not stopping here')), i >= n && !p.skip && p.t && p.t - now() < 3600 ? h('span', { class: live ? 'live small' : 'dim small' }, until(p.t)) : null);
     // stops already made are folded away, except the rider's own
     const hide = earlier || x.here >= 0 && x.here < n || x.state === 'gone' ? 0 : Math.max(0, n - 1);
@@ -674,7 +684,7 @@ function station(s) {
     if (!b) return;
     const f = fresh(b), more = l => { const t = l.times.slice(3, 7); return t.length ? `Then ${t.map(x => clock(x.t).replace(/ [AP]M/, '')).join(', ')}` : null; };
     away.textContent = me ? `${rideMins(metres(me, b))} min ride away` : '';
-    body.replaceChildren(...f.lines.length ? f.lines.map(l => h('button', { class: 'board', onclick: () => { const x = l.times.find(x => x.t - now() > reach()) || l.times[0]; openRun(x.trip, s.id, x.t); } }, h('div', { class: 'row' }, lineRow(l, reach(), more(l)), icon('next')))) : [h('p', { class: 'dim' }, 'No departures in the next two hours.')],
+    body.replaceChildren(...f.quiet && f.lines.length ? [h('p', { class: 'dim' }, 'Nothing in the next two hours. After that:')] : [], ...f.lines.length ? f.lines.map(l => h('button', { class: 'board', onclick: () => { const x = l.times.find(x => x.t - now() > reach()) || l.times[0]; openRun(x.trip, s.id, x.t); } }, h('div', { class: 'row' }, lineRow(l, reach(), more(l)), icon('next')))) : [h('p', { class: 'dim' }, b.quiet ? 'No more departures listed today.' : 'No departures in the next two hours.')],
       ...(b.alerts?.length ? [h('h2', {}, 'Service alerts'), ...[...new Set(b.alerts)].map(a => h('p', { class: 'small' }, a))] : []));
   };
   const load = async () => { try { const first = !b; b = (await api('/api/station?id=' + encodeURIComponent(s.id))).station; title.textContent = b.name; if (first && gone) return; if (first && !picked.length) pick(b); const star = () => save.replaceChildren(starBtn({ name: b.name, lat: b.lat, lon: b.lon }, star)); star(); paint(); if (first) map?.easeTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 14.5), offset: mid() }); } catch (e) { if (!b) body.replaceChildren(h('p', {}, e.message)); } };
@@ -683,7 +693,7 @@ function station(s) {
   return { leave() { gone = true; pick(null); } };
 }
 
-startMap(); snap(1);
+startMap(); snap(1); if (map) loadLines();
 render(screen());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && screen().name === 'home') render(screen()); });
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('/sw.js').catch(() => {});

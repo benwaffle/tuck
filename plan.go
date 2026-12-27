@@ -24,7 +24,7 @@ type Leg struct {
 	Head  string    `json:"head,omitempty"`
 	From  string    `json:"from,omitempty"`
 	To    string    `json:"to,omitempty"`
-	Stops []string  `json:"stops,omitempty"`
+	Stops []RunStop `json:"stops,omitempty"` // those it passes on the way
 	FromS string    `json:"froms,omitempty"` // stop ids, for later updates
 	ToS   string    `json:"tos,omitempty"`
 	Trip  string    `json:"trip,omitempty"`
@@ -64,7 +64,8 @@ func (s *search) journey(id int32) Journey {
 		ch = append(ch, i)
 	}
 	var legs []Leg
-	names := []map[int32]float64{}
+	names := []map[int32]float64{} // metres on each street
+	first := map[[2]int32]int{}    // where along the leg each street comes in
 	fine := func(t int32) int64 { return base + int64((t+5)/10) }
 	var lane float64
 	up := 0.0
@@ -86,6 +87,9 @@ func (s *search) journey(id int32) Journey {
 			rev := g.Ref[l.a]&1 == 1
 			x.En = fine(l.arr)
 			x.Len += int(g.Len[e] + .5)
+			if k := [2]int32{int32(len(names)), g.Name[e]}; names[len(names)-1][g.Name[e]] == 0 {
+				first[k] = x.Len
+			}
 			names[len(names)-1][g.Name[e]] += float64(g.Len[e])
 			if g.Lane[e] {
 				lane += float64(g.Len[e])
@@ -114,19 +118,22 @@ func (s *search) journey(id int32) Journey {
 	for i := range legs {
 		if m := names[i]; m != nil {
 			type nl struct {
-				n string
-				l float64
+				n  string
+				l  float64
+				at int
 			}
 			var v []nl
 			for n, l := range m {
 				if g.Names[n] != "" && g.Names[n] != "path" && l > 40 {
-					v = append(v, nl{g.Names[n], l})
+					v = append(v, nl{g.Names[n], l, first[[2]int32{int32(i + 1), n}]})
 				}
 			}
 			sort.Slice(v, func(a, b int) bool { return v[a].l > v[b].l || v[a].l == v[b].l && v[a].n < v[b].n })
+			v = v[:min(3, len(v))] // the main streets, in the order they are ridden
+			sort.SliceStable(v, func(a, b int) bool { return v[a].at < v[b].at })
 			var o []string
-			for j := 0; j < len(v) && j < 3; j++ {
-				o = append(o, v[j].n)
+			for _, x := range v {
+				o = append(o, x.n)
 			}
 			legs[i].Via = strings.Join(o, ", ")
 			legs[i].Geo = simplify(legs[i].Geo, 2)
@@ -229,7 +236,11 @@ func (w *World) describe(l *Leg) {
 	for i := l.on; i <= l.off; i++ {
 		s := &tt.Stops[p.Stops[i]]
 		if i > l.on && i < l.off {
-			l.Stops = append(l.Stops, s.Name)
+			x := RunStop{ID: r.NS + "|" + s.ID, Name: s.Name, Lat: s.Lat, Lon: s.Lon, T: tt.Base + int64(p.Arr(int(l.trip), int(i)))}
+			if s.Station >= 0 {
+				x.ID = tt.Stations[s.Station].ID
+			}
+			l.Stops = append(l.Stops, x)
 		}
 		if t.shape < 0 || len(l.Geo) < 4 {
 			if i == l.on {

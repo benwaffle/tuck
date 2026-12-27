@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -148,25 +149,27 @@ type Seg struct{ From, Secs int32 }
 
 // Timetable covers one day, plus the tail of the night before and the early hours after.
 type Timetable struct {
-	Date     string
-	Base     int64 // unix time of the day's zero
-	Stops    []Stop
-	Routes   []Route
-	Pats     []Pattern
-	Trips    []Trip
-	Shapes   [][]float32
-	StopPats [][]StopPat
-	Xfers    [][]Xfer
-	Into     [][]Seg // fastest ride into each stop from the one before
-	Stations []Station
-	NodeStop []int32 // first stop at each street node, or -1
-	nextStop []int32
-	ByID     map[string]int32 // ns|service offset|trip key
-	StopID   map[string]int32 // ns|stop id
-	RouteID  map[string]int32 // ns|route id
-	out      []int32          // see deadEnds
-	served   map[int32]bool   // islands with a stop
-	Stale    []string         // feeds whose schedule has expired and is standing in
+	trackOnce sync.Once
+	trackList []Track
+	Date      string
+	Base      int64 // unix time of the day's zero
+	Stops     []Stop
+	Routes    []Route
+	Pats      []Pattern
+	Trips     []Trip
+	Shapes    [][]float32
+	StopPats  [][]StopPat
+	Xfers     [][]Xfer
+	Into      [][]Seg // fastest ride into each stop from the one before
+	Stations  []Station
+	NodeStop  []int32 // first stop at each street node, or -1
+	nextStop  []int32
+	ByID      map[string]int32 // ns|service offset|trip key
+	StopID    map[string]int32 // ns|stop id
+	RouteID   map[string]int32 // ns|route id
+	out       []int32          // see deadEnds
+	served    map[int32]bool   // islands with a stop
+	Stale     []string         // feeds whose schedule has expired and is standing in
 }
 
 type Station struct {

@@ -61,3 +61,42 @@ func TestRun(t *testing.T) {
 		t.Errorf("halfway from B to C is not %v", r.At.Lat)
 	}
 }
+
+func TestQuietStop(t *testing.T) {
+	tt := &Timetable{Base: 0, Date: "2026-12-28", Routes: []Route{{Name: "1", Kind: Bus}},
+		Stops:    []Stop{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}},
+		Stations: []Station{{ID: "x:a", Name: "A", Kind: Bus, Stops: []int32{0}}},
+		Trips:    []Trip{{Key: "k", Head: "B", Shape: -1}},
+		Pats:     []Pattern{{Stops: []int32{0, 1}, Flags: []uint8{3, 3}, Times: []int32{36000, 36000, 36600, 36600}, Trips: []int32{0}}},
+		StopPats: [][]StopPat{{{0, 0}}, {{0, 1}}}}
+	w := &World{TT: tt}
+	for _, c := range []struct {
+		at, lines int
+		quiet     bool
+	}{{35000, 1, false}, {20000, 1, true}, {40000, 0, true}} {
+		b := w.board(0, int32(c.at), 3)
+		if b.Quiet != c.quiet || len(b.Lines) != c.lines || b.Lines == nil {
+			t.Errorf("at %d: %+v", c.at, b)
+		}
+	}
+}
+
+func TestTracks(t *testing.T) {
+	// two colours share the middle; one of them also runs it backwards
+	tt := &Timetable{Routes: []Route{{Kind: Subway, Color: "A"}, {Kind: Subway, Color: "B"}, {Kind: Bus, Color: "C"}},
+		Shapes: [][]float32{{40, -74, 40.1, -74, 40.2, -74.1, 40.3, -74}, {40, -74.1, 40.1, -74, 40.2, -74.1}, {40.3, -74, 40.2, -74.1, 40.1, -74, 40, -74}, {41, -74, 42, -74}},
+		Trips:  []Trip{{Route: 0, Shape: 0}, {Route: 1, Shape: 1}, {Route: 0, Shape: 2}, {Route: 2, Shape: 3}}}
+	got := map[string]int{}
+	for _, x := range tt.tracks() {
+		got[x.Color]++
+		if shared := x.Geo[0] == 40.1 && x.Geo[2] == 40.2; shared != (x.Off != 0) {
+			t.Errorf("%+v", x)
+		}
+	}
+	if got["A"] != 3 || got["B"] != 2 || len(got) != 2 {
+		t.Error(got)
+	}
+	if g := thin([]float32{40, -74, 40.1, -74, 40.2, -74}, 4); len(g) != 4 {
+		t.Error("a straight line kept its middle", g)
+	}
+}

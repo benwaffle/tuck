@@ -20,7 +20,9 @@ var webFS embed.FS
 
 func reply(w http.ResponseWriter, r *http.Request, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
+	if w.Header().Get("Cache-Control") == "" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 		w.Header().Set("Content-Encoding", "gzip")
 		z := gzip.NewWriter(w)
@@ -82,7 +84,7 @@ func (a *App) plan(w http.ResponseWriter, r *http.Request) {
 		fail(w, 422, err.Error())
 		return
 	}
-	q := Query{From: from, To: to, MaxBike: int32(number(v.Get("maxbike"), 40, 5, 120) * 60), MaxWalk: 900,
+	q := Query{From: from, To: to, MaxBike: int32(number(v.Get("maxbike"), 40, 5, 120) * 60), MaxWalk: 420, // beyond that riding is quicker, even with the folding
 		Fold: int32(number(v.Get("fold"), 60, 0, 300)), Pace: float32(number(v.Get("pace"), 1, .6, 1.8)), Without: map[string]bool{}}
 	for _, k := range strings.Split(v.Get("without"), ",") {
 		q.Without[k] = true
@@ -154,14 +156,24 @@ type Board struct {
 	Lon    float32  `json:"lon"`
 	Dist   int      `json:"dist"`
 	Lines  []Line   `json:"lines"`
+	Quiet  bool     `json:"quiet,omitempty"` // nothing for two hours; Lines has the first after that, if any
 	Alerts []string `json:"alerts,omitempty"`
 }
 
 // board lists the next departures from a station.
 func (w *World) board(si int32, sec int32, each int) Board {
+	b := w.boardFor(si, sec, each, 2*3600)
+	if len(b.Lines) == 0 {
+		b = w.boardFor(si, sec, 1, 48*3600)
+		b.Quiet = true
+	}
+	return b
+}
+
+func (w *World) boardFor(si int32, sec int32, each int, span int32) Board {
 	tt := w.TT
 	st := &tt.Stations[si]
-	b := Board{ID: st.ID, Name: st.Name, Kind: st.Kind, Lat: st.Lat, Lon: st.Lon}
+	b := Board{ID: st.ID, Name: st.Name, Kind: st.Kind, Lat: st.Lat, Lon: st.Lon, Lines: []Line{}}
 	at := map[string]int{}
 	seen := map[string]bool{}
 	for _, s := range st.Stops {
@@ -174,7 +186,7 @@ func (w *World) board(si int32, sec int32, each int) Board {
 			from := sec
 			for range each {
 				t := w.next(x.Pat, int(x.Pos), from)
-				if t < 0 || p.Dep(t, int(x.Pos)) > sec+2*3600 {
+				if t < 0 || p.Dep(t, int(x.Pos)) > sec+span {
 					break
 				}
 				i := w.trip(x.Pat, t)
@@ -243,15 +255,19 @@ func (a *App) nearby(w http.ResponseWriter, r *http.Request) {
 	out := []Board{}
 	take := func(l []near, n int) {
 		sort.Slice(l, func(i, j int) bool { return l[i].d < l[j].d })
+		quiet := n
 		for _, x := range l {
 			if n == 0 {
 				break
 			}
-			if b := wd.board(x.i, sec, 3); len(b.Lines) > 0 {
-				b.Dist = int(x.d)
-				out = append(out, b)
+			b := wd.board(x.i, sec, 3)
+			b.Dist = int(x.d)
+			if !b.Quiet {
 				n--
+			} else if quiet--; quiet < 0 {
+				continue
 			}
+			out = append(out, b)
 		}
 	}
 	take(rail, 8)
@@ -423,6 +439,7 @@ func (a *App) routes() http.Handler {
 	}
 	m.HandleFunc("GET /api/plan", ready(a.plan))
 	m.HandleFunc("GET /api/nearby", ready(a.nearby))
+	m.HandleFunc("GET /api/lines", ready(a.lines))
 	m.HandleFunc("GET /api/station", ready(a.station))
 	m.HandleFunc("GET /api/search", ready(a.search))
 	m.HandleFunc("GET /api/next", ready(a.next))
