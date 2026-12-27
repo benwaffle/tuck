@@ -412,7 +412,7 @@ function search(s) {
     const q = input.value.trim(); ctl?.abort(); top = null; if (q.length < 2) return idle();
     ctl = new AbortController(); const sig = ctl.signal, c = map?.getCenter(), a = me || (c ? { lat: c.lat, lon: c.lng } : null);
     const mine = s.save ? [] : saved().filter(p => p.name.toLowerCase().startsWith(q.toLowerCase()));
-    setTimeout(() => { if (busy === sig && !sig.aborted) list.prepend(spinner('Searching')); }, 250); busy = sig;
+    setTimeout(() => { if (busy === sig && !sig.aborted && !list.querySelector('.load')) list.prepend(spinner('Searching')); }, 250); busy = sig;
     try {
       const r = await api(`/api/search?q=${encodeURIComponent(q)}${a ? `&at=${a.lat},${a.lon}` : ''}`, { signal: sig }); busy = null; top = mine[0] || r[0];
       list.replaceChildren(...mine.length || r.length ? [...mine.map(p => row(p, placeIcon(p))), ...r.map(p => row(p, kindIcon(p)))] : [h('p', { class: 'dim' }, 'Nothing found. Try a street address, or press and hold a spot on the map.')]);
