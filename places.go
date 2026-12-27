@@ -503,7 +503,7 @@ func (p *Places) Near(la, lo float32) (Found, bool) {
 }
 
 var keepCaps = map[string]bool{"NJ": true, "NY": true, "NYC": true, "JFK": true, "LGA": true, "EWR": true, "MTA": true, "LIRR": true, "PATH": true, "SBS": true, "UN": true, "CUNY": true, "SUNY": true,
-	"II": true, "III": true, "IV": true, "NJIT": true, "VA": true, "YMCA": true, "PABT": true, "BMCC": true, "NYU": true, "IKEA": true, "HBLR": true, "NW": true, "NE": true, "SW": true, "SE": true, "US": true, "PS": true, "IS": true}
+	"GW": true, "GWB": true, "NJT": true, "II": true, "III": true, "IV": true, "NJIT": true, "VA": true, "YMCA": true, "PABT": true, "BMCC": true, "NYU": true, "IKEA": true, "HBLR": true, "NW": true, "NE": true, "SW": true, "SE": true, "US": true, "PS": true, "IS": true}
 
 // calm rewrites names given all in capitals: "42ND ST/8TH AV via MAIN ST" -> "42nd St/8th Av via Main St".
 func calm(s string) string {
@@ -541,8 +541,14 @@ var fareNote = regexp.MustCompile(`\s*-\s*(Exa\w*( F\w*)?|Free Fare)$`)
 
 func headsign(h, route string) string {
 	h = fareNote.ReplaceAllString(h, "")
-	if t := strings.TrimPrefix(h, route+" "); t != "" && route != "" {
-		h = t
+	mark := "" // 156R, a variant of the 156
+	if first, rest, ok := strings.Cut(h, " "); ok && route != "" && rest != "" {
+		if v := strings.TrimPrefix(first, route); v == "" {
+			h = rest
+		} else if v != first && len(v) <= 2 && v != "TH" && v != "ST" && v != "ND" && v != "RD" && v == strings.ToUpper(v) && !strings.ContainsAny(v, "0123456789-/&") {
+			h, mark = rest, " ("+first+")"
+		}
 	}
-	return calm(h)
+	h = strings.TrimPrefix(calm(h), "Select Bus ")
+	return strings.ReplaceAll(h, " Via ", " via ") + mark
 }

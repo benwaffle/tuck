@@ -100,3 +100,27 @@ func TestTracks(t *testing.T) {
 		t.Error("a straight line kept its middle", g)
 	}
 }
+
+func TestBearing(t *testing.T) {
+	tt := &Timetable{Stops: []Stop{{Lat: 40.70, Lon: -74}, {Lat: 40.7001, Lon: -74}, {Lat: 40.71, Lon: -74}, {Lat: 40.70, Lon: -74.01}},
+		Stations: []Station{{Stops: []int32{0}}, {Stops: []int32{2}}, {Stops: []int32{3}}},
+		Pats:     []Pattern{{Stops: []int32{0, 1, 2, 3}, Trips: []int32{0, 1}}, {Stops: []int32{3, 0, 2}, Trips: []int32{2}}, {Stops: []int32{2, 0}, Trips: []int32{3}}, {Stops: []int32{3, 2}, Trips: []int32{4}}},
+		StopPats: [][]StopPat{{{0, 0}, {1, 1}, {2, 1}}, {{0, 1}}, {{0, 2}, {1, 2}, {2, 0}, {3, 1}}, {{0, 3}, {1, 0}, {3, 0}}}}
+	// past the pole across the street to the stop up the road; ends do not count
+	if got := tt.bearing(0); got != 360 {
+		t.Error("north is", got)
+	}
+	if got := bearing4(tt.bearing(1)); got != "S" {
+		t.Error("two ways, both southerly:", got)
+	}
+	if got := bearing4(tt.bearing(2)); got != "" && got != "E" && got != "N" {
+		t.Error(got)
+	}
+}
+
+func bearing4(d int) string {
+	if d == 0 {
+		return ""
+	}
+	return []string{"N", "E", "S", "W"}[(d+45)/90%4]
+}

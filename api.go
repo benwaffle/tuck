@@ -156,6 +156,7 @@ type Board struct {
 	Lon    float32  `json:"lon"`
 	Dist   int      `json:"dist"`
 	Lines  []Line   `json:"lines"`
+	Dir    int      `json:"dir,omitempty"`   // the compass bearing buses leave in, 1 to 360
 	Quiet  bool     `json:"quiet,omitempty"` // nothing for two hours; Lines has the first after that, if any
 	Alerts []string `json:"alerts,omitempty"`
 }
@@ -167,7 +168,37 @@ func (w *World) board(si int32, sec int32, each int) Board {
 		b = w.boardFor(si, sec, 1, 48*3600)
 		b.Quiet = true
 	}
+	if b.Kind == Bus {
+		b.Dir = w.TT.bearing(si)
+	}
 	return b
+}
+
+// bearing is the way buses leave a stop, or 0 where they go every which way.
+func (tt *Timetable) bearing(si int32) int {
+	var x, y, n float64
+	for _, s := range tt.Stations[si].Stops {
+		a := &tt.Stops[s]
+		for _, sp := range tt.StopPats[s] {
+			p := &tt.Pats[sp.Pat]
+			for i := int(sp.Pos) + 1; i < p.N(); i++ {
+				b := &tt.Stops[p.Stops[i]]
+				d := metres(a.Lat, a.Lon, b.Lat, b.Lon)
+				if d < 50 {
+					continue
+				}
+				k := float64(len(p.Trips)) / d
+				x += k * float64(b.Lon-a.Lon) * mLat * math.Cos(float64(a.Lat)*math.Pi/180)
+				y += k * float64(b.Lat-a.Lat) * mLat
+				n += float64(len(p.Trips))
+				break
+			}
+		}
+	}
+	if n == 0 || math.Hypot(x, y) < .8*n {
+		return 0
+	}
+	return (int(math.Round(math.Atan2(x, y)*180/math.Pi))+719)%360 + 1
 }
 
 func (w *World) boardFor(si int32, sec int32, each int, span int32) Board {

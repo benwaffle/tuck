@@ -259,8 +259,12 @@ func TestCalm(t *testing.T) {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
-	if got := headsign("158 FORT LEE MED WEST", "158"); got != "Fort Lee Med West" {
-		t.Error(got)
+	for _, c := range [][3]string{{"158 FORT LEE MED WEST", "158", "Fort Lee Med West"}, {"156R NEW YORK VIA RIVER ROAD", "156", "New York via River Road (156R)"},
+		{"181 NEW YORK GW BRIDGE BUS STATION", "181", "New York GW Bridge Bus Station"}, {"1 NEWARK-IVY HILL VIA RIVER TERM-Exact Fa", "1", "Newark-Ivy Hill via River Term"},
+		{"SELECT BUS ABINGDON SQ via 14 ST", "M14A-SBS", "Abingdon Sq via 14 St"}, {"16TH ST LOOP", "16", "16th St Loop"}, {"96 St", "Q", "96 St"}} {
+		if got := headsign(c[0], c[1]); got != c[2] {
+			t.Errorf("%q: %q, want %q", c[0], got, c[2])
+		}
 	}
 }
 
