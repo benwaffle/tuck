@@ -4,10 +4,12 @@ import (
 	"archive/zip"
 	"bufio"
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime/debug"
@@ -28,26 +30,81 @@ const (
 )
 
 // FeedDef is one agency's schedule. NS is the namespace in which live feeds name its trips.
-type FeedDef struct{ Name, NS, URL string }
+// URLs are tried in order; the later ones are the Mobility Database's copies. Agency is shown
+// with the route when its number alone could be mistaken for another agency's.
+type FeedDef struct {
+	Name, NS, Agency string
+	URLs             []string
+}
 
-const mtaS3 = "https://rrgtfsfeeds.s3.amazonaws.com/"
+const (
+	mtaS3  = "https://rrgtfsfeeds.s3.amazonaws.com/"
+	ny511  = "https://s3.amazonaws.com/datatools-511ny/public/"
+	njtWeb = "https://www.njtransit.com/"
+)
+
+func mobilityDB(name string) string {
+	return "https://storage.googleapis.com/storage/v1/b/mdb-latest/o/us-" + name + ".zip?alt=media"
+}
+
+// mainFeeds is how many of the feeds, from the top, the app waits for when it starts.
+const mainFeeds = 14
 
 var feedDefs = []FeedDef{
-	{"subway", "subway", mtaS3 + "gtfs_supplemented.zip"},
-	{"bus_m", "mtabus", mtaS3 + "gtfs_m.zip"},
-	{"bus_b", "mtabus", mtaS3 + "gtfs_b.zip"},
-	{"bus_bx", "mtabus", mtaS3 + "gtfs_bx.zip"},
-	{"bus_q", "mtabus", mtaS3 + "gtfs_q.zip"},
-	{"bus_si", "mtabus", mtaS3 + "gtfs_si.zip"},
-	{"busco", "mtabus", mtaS3 + "gtfs_busco.zip"},
-	{"lirr", "lirr", mtaS3 + "gtfslirr.zip"},
-	{"mnr", "mnr", mtaS3 + "gtfsmnr.zip"},
-	{"njt_bus", "njb", "https://www.njtransit.com/bus_data.zip"},
-	{"njt_rail", "njr", "https://www.njtransit.com/rail_data.zip"},
-	{"path", "path", "https://rapid.nationalrtap.org/GTFSFileManagement/UserUploadFiles/14843/PATHGTFS.zip"},
-	{"nycferry", "ferry", "https://nycferry.connexionz.net/rtt/public/utility/gtfs.aspx"},
-	{"waterway", "waterway", "https://nywaterway.connexionz.net/rtt/public/resource/gtfs.zip"},
+	{"subway", "subway", "", []string{mtaS3 + "gtfs_supplemented.zip"}},
+	{"bus_m", "mtabus", "", []string{mtaS3 + "gtfs_m.zip"}},
+	{"bus_b", "mtabus", "", []string{mtaS3 + "gtfs_b.zip"}},
+	{"bus_bx", "mtabus", "", []string{mtaS3 + "gtfs_bx.zip"}},
+	{"bus_q", "mtabus", "", []string{mtaS3 + "gtfs_q.zip"}},
+	{"bus_si", "mtabus", "", []string{mtaS3 + "gtfs_si.zip"}},
+	{"busco", "mtabus", "", []string{mtaS3 + "gtfs_busco.zip"}},
+	{"lirr", "lirr", "", []string{mtaS3 + "gtfslirr.zip"}},
+	{"mnr", "mnr", "", []string{mtaS3 + "gtfsmnr.zip"}},
+	{"njt_bus", "njb", "NJ Transit", []string{njtWeb + "bus_data.zip"}},
+	{"njt_rail", "njr", "", []string{njtWeb + "rail_data.zip"}},
+	{"path", "path", "", []string{"https://www.panynj.gov/content/dam/path/gtfs/PATH_GTFS.zip", "https://rapid.nationalrtap.org/GTFSFileManagement/UserUploadFiles/14843/PATHGTFS.zip"}},
+	{"nycferry", "ferry", "", []string{"https://nycferry.connexionz.net/rtt/public/utility/gtfs.aspx"}},
+	{"waterway", "waterway", "", []string{"https://nywaterway.connexionz.net/rtt/public/resource/gtfs.zip"}},
+
+	{"siferry", "siferry", "", []string{"https://www.nyc.gov/html/dot/downloads/misc/siferry-gtfs.zip", mobilityDB("new-york-staten-island-ferry-gtfs-518")}},
+	{"seastreak", "seastreak", "", []string{"https://seastreak.com/api/transit/google_transit.zip", mobilityDB("massachusetts-seastreak-ferry-gtfs-549")}},
+	{"roosevelt", "roosevelt", "", []string{"https://rapid.nationalrtap.org/GTFSFileManagement/UserUploadFiles/7707/gtfs.zip", mobilityDB("new-york-roosevelt-island-operating-corporation-tramway-rioc-tramway-gtfs-1109")}},
+	{"airtrain_jfk", "airjfk", "", []string{ny511 + "AirTrain_JFK.zip"}},
+	{"airtrain_ewr", "airewr", "", nil},
+	{"downtown", "downtown", "", []string{"https://mjcaction.com/MJC_GTFS_Public/downtown_nyc_google_transit.zip", mobilityDB("new-york-downtown-alliance-gtfs-519")}},
+	{"raillink", "raillink", "", []string{ny511 + "Hudson_Rail_Link.zip"}},
+
+	{"nice", "nice", "NICE", []string{"https://www.nicebus.com/NICE/media/nicebus-gtfs/NICE_GTFS.zip", mobilityDB("new-york-nassau-inter-county-express-nice-bus-gtfs-521")}},
+	{"suffolk", "suffolk", "Suffolk Transit", []string{"https://tracksctbus.org/gtfs", mobilityDB("new-york-suffolk-county-transit-gtfs-3115")}},
+	{"longbeach", "longbeach", "Long Beach Bus", []string{ny511 + "City_of_Long_Beach.zip"}},
+	{"glencove", "glencove", "Glen Cove", []string{ny511 + "City_Of_Glen_Cove.zip"}},
+	{"huntington", "hartli", "Huntington HART", []string{ny511 + "HART_Huntington_Area_Rapid_Transit.zip"}},
+
+	{"beeline", "beeline", "Bee-Line", []string{ny511 + "Westchester_County_Bee-Line_System.zip"}},
+	{"hudsonlink", "hudsonlink", "Hudson Link", []string{"https://data.trilliumtransit.com/gtfs/hudsonlink-ny-us/hudsonlink-ny-us.zip", ny511 + "Hudson_Link.zip"}},
+	{"rockland", "rockland", "Transport of Rockland", []string{ny511 + "TOR_Transport_of_Rockland.zip"}},
+	{"clarkstown", "clarkstown", "Clarkstown Mini-Trans", []string{ny511 + "Clarkstown_Mini_Trans.zip"}},
+	{"monsey", "monsey", "Monsey Trails", []string{ny511 + "Monsey_Trails.zip"}},
+	{"putnam", "putnam", "Putnam Transit", []string{ny511 + "PART_Putnam_Area_Rapid_Transit.zip"}},
+	{"leprechaun", "leprechaun", "Leprechaun", []string{ny511 + "Leprechaun_Connection.zip"}},
+	{"kiryasjoel", "kiryasjoel", "Kiryas Joel", []string{ny511 + "TransitOrange_-_Kiryas_Joel_Area_Transit.zip"}},
+	{"monroe", "monroe", "Monroe Bus", []string{ny511 + "Monroe_Bus_Lines_-_Kiryas_Yoel.zip"}},
+
+	{"academy", "academy", "Academy", []string{njtWeb + "Academy_bus_data.zip"}},
+	{"lakeland", "lakeland", "Lakeland", []string{njtWeb + "LakelandBusLines_bus_data.zip"}},
+	{"somerset", "somerset", "Somerset County", []string{njtWeb + "SomersetCounty_bus_data.zip"}},
+	{"hoboken", "hoboken", "Hoboken Hop", []string{passio("hoboken") + "google_transit.zip"}},
+	{"princeton", "princeton", "TigerTransit", []string{"https://princeton.tripshot.com/v1/gtfs.zip"}},
+	{"rutgers", "rutgers", "Rutgers", []string{"https://rutgers.tripshot.com/v1/gtfs.zip"}},
+
+	{"cttransit", "cttransit", "CTtransit", []string{"https://www.cttransit.com/sites/default/files/gtfs/googlect_transit.zip", mobilityDB("connecticut-connecticut-transit-gtfs-553")}},
+	{"norwalk", "norwalk", "Norwalk Transit", []string{"https://mystop.norwalktransit.com/InfoPoint/gtfs-zip.ashx", mobilityDB("california-norwalk-transit-system-nts-gtfs-2242")}},
+	{"bridgeport", "bridgeport", "Bridgeport GBT", []string{"https://data.trilliumtransit.com/gtfs/gbt-ct-us/gbt-ct-us.zip", mobilityDB("connecticut-greater-bridgeport-transit-gtfs-530")}},
+	{"milford", "milford", "Milford Transit", []string{"https://hosted-gtfs-feeds.s3.amazonaws.com/Milford/gtfs.zip"}},
+	{"danbury", "hartct", "HARTransit", []string{passio("hart") + "google_transit.zip"}},
 }
+
+func passio(agency string) string { return "https://passio3.com/" + agency + "/passioTransit/gtfs/" }
 
 type Stop struct {
 	Feed           uint8
@@ -107,6 +164,7 @@ type Timetable struct {
 	ByID     map[string]int32 // ns|service offset|trip key
 	StopID   map[string]int32 // ns|stop id
 	RouteID  map[string]int32 // ns|route id
+	served   map[int32]bool   // islands with a stop
 	Stale    []string         // feeds whose schedule has expired and is standing in
 }
 
@@ -128,10 +186,18 @@ func dayBase(d time.Time) int64 {
 	return time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, nyc).Unix() - 12*3600
 }
 
+// gtfsFile is the table a zip entry holds. Some agencies zip the folder, not its files.
+func gtfsFile(entry string) string {
+	if strings.HasPrefix(entry, "__MACOSX") {
+		return ""
+	}
+	return path.Base(entry)
+}
+
 // table streams a GTFS csv, calling f with the wanted columns ("" when absent).
 func table(z *zip.Reader, name string, cols []string, f func(v []string)) error {
 	for _, e := range z.File {
-		if e.Name != name {
+		if gtfsFile(e.Name) != name {
 			continue
 		}
 		r, err := e.Open()
@@ -230,7 +296,7 @@ func hms(s string) int32 {
 }
 
 // services returns the services running on a date. When the schedule has expired it
-// returns those of the last date with the same weekday it covers, and stale = true.
+// returns those of the nearest date with the same weekday it covers, and stale = true.
 func services(z *zip.Reader, date time.Time) (map[string]bool, bool) {
 	type cal struct {
 		id, days, from, to string
@@ -250,8 +316,19 @@ func services(z *zip.Reader, date time.Time) (map[string]bool, bool) {
 			last = max(last, v[1])
 		}
 	})
+	first := last
+	for d, m := range ex {
+		for _, k := range m {
+			if k == "1" {
+				first = min(first, d)
+			}
+		}
+	}
 	for _, c := range cs {
 		last = max(last, c.to)
+		if first == "" || c.from < first {
+			first = c.from
+		}
 	}
 	on := func(t time.Time) map[string]bool {
 		d, wd, s := t.Format("20060102"), int(t.Weekday()), map[string]bool{}
@@ -269,7 +346,17 @@ func services(z *zip.Reader, date time.Time) (map[string]bool, bool) {
 		}
 		return s
 	}
-	if date.Format("20060102") <= last {
+	d := date.Format("20060102")
+	if d < first { // the agency published its next schedule early, in place of the current one
+		for i := 1; i < 10; i++ {
+			t := date.AddDate(0, 0, 7*i)
+			if s := on(t); len(s) > 0 && t.Format("20060102") >= first {
+				return s, true
+			}
+		}
+		return nil, true
+	}
+	if d <= last {
 		return on(date), false
 	}
 	for i := 1; i < 80; i++ {
@@ -295,13 +382,13 @@ func routeKind(f, typ, id string) string {
 		return Ferry
 	case f == "subway":
 		return Subway
-	case typ == "0":
+	case typ == "0", typ == "5", typ == "6":
 		return Light
 	}
 	return Rail
 }
 
-var bbox = [4]float32{40.48, -74.35, 41.02, -73.65}
+var bbox = [4]float32{40.15, -74.85, 41.45, -72.85} // as in tools/mapdata.sh
 
 // subwayKey reduces "AFA25-Sunday-00_118650_4..N06R" and the live "118650_4..N" to "118650_4N".
 func subwayKey(id string) string {
@@ -537,6 +624,10 @@ func LoadTimetable(dir string, date time.Time, logf func(string, ...any)) (*Time
 			if len(l) < 2 {
 				continue
 			}
+			terminus := tt.Stops[l[len(l)-1].stop].Name
+			if l[0].stop == l[len(l)-1].stop { // a loop
+				terminus = tt.Routes[t.route].Long
+			}
 			for _, off := range t.offs {
 				if off < 0 && l[len(l)-1].a+off < 0 || off > 0 && l[0].d >= 6*3600 {
 					continue
@@ -550,7 +641,7 @@ func LoadTimetable(dir string, date time.Time, logf func(string, ...any)) (*Time
 					st[i], fl[i], tm = e.stop, e.fl, append(tm, a, d)
 				}
 				g := int32(len(tt.Trips))
-				tt.Trips = append(tt.Trips, Trip{ID: id, Key: t.key, Head: headsign(t.head, tt.Routes[t.route].Name), Route: t.route, Shape: t.shape, Off: off, Pat: -1})
+				tt.Trips = append(tt.Trips, Trip{ID: id, Key: t.key, Head: headsign(cmp.Or(t.head, terminus), tt.Routes[t.route].Name), Route: t.route, Shape: t.shape, Off: off, Pat: -1})
 				tt.ByID[tripKey(fd.NS, off, t.key)] = g
 				b.add(t.route, st, fl, tm, g)
 				n++

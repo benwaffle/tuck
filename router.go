@@ -158,8 +158,8 @@ func newSearch(w *World, q Query) *search {
 	}
 	s := &search{scratch: pool.Get().(*scratch), w: w, q: q}
 	var d1, d2 float64
-	s.src, d1 = w.G.Nearest(q.From[0], q.From[1])
-	s.dst, d2 = w.G.Nearest(q.To[0], q.To[1])
+	s.src, d1 = w.nearest(q.From[0], q.From[1])
+	s.dst, d2 = w.nearest(q.To[0], q.To[1])
 	if s.src < 0 || s.dst < 0 {
 		return s
 	}

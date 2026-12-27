@@ -1,15 +1,18 @@
 """Random trips against a running server. Every ride is looked up in the raw schedule files, or in live
 feeds decoded separately. Then rules that must hold between answers. usage: battle.py [url] [trips] [seed]"""
-import sys, json, random, time, datetime, zoneinfo, zipfile, urllib.request, urllib.error, collections, math
+import sys, os, json, random, time, datetime, zoneinfo, zipfile, urllib.request, urllib.error, collections, math
 from concurrent.futures import ThreadPoolExecutor
 import polars as pl
 from google.transit import gtfs_realtime_pb2 as G
 B=sys.argv[1] if len(sys.argv)>1 else 'http://localhost:8080'; N=int(sys.argv[2]) if len(sys.argv)>2 else 60; rnd=random.Random(int(sys.argv[3]) if len(sys.argv)>3 else 7)
+DATA=os.environ.get('GTFS','data/gtfs')
 NY=zoneinfo.ZoneInfo('America/New_York')
-FILES={'subway':['subway'],'mtabus':['bus_m','bus_b','bus_bx','bus_q','bus_si','busco'],'lirr':['lirr'],'mnr':['mnr'],'njb':['njt_bus'],'njr':['njt_rail'],'path':['path'],'ferry':['nycferry'],'waterway':['waterway']}
+FILES={'subway':['subway'],'mtabus':['bus_m','bus_b','bus_bx','bus_q','bus_si','busco'],'lirr':['lirr'],'mnr':['mnr'],'njb':['njt_bus'],'njr':['njt_rail'],'path':['path'],'ferry':['nycferry'],'waterway':['waterway'],
+  'siferry':['siferry'],'seastreak':['seastreak'],'roosevelt':['roosevelt'],'airjfk':['airtrain_jfk'],'airewr':['airtrain_ewr'],'downtown':['downtown'],'raillink':['raillink'],'nice':['nice'],'suffolk':['suffolk'],'longbeach':['longbeach'],'glencove':['glencove'],'hartli':['huntington'],'beeline':['beeline'],'hudsonlink':['hudsonlink'],'rockland':['rockland'],'clarkstown':['clarkstown'],'monsey':['monsey'],'putnam':['putnam'],'leprechaun':['leprechaun'],'kiryasjoel':['kiryasjoel'],'monroe':['monroe'],'academy':['academy'],'lakeland':['lakeland'],'somerset':['somerset'],'hoboken':['hoboken'],'princeton':['princeton'],'rutgers':['rutgers'],'cttransit':['cttransit'],'norwalk':['norwalk'],'bridgeport':['bridgeport'],'milford':['milford'],'hartct':['danbury']}
+WIDE=[(41.0467,-73.5427),(41.0534,-73.7629),(40.7407,-73.6410),(40.8682,-73.4257),(40.4965,-74.4460),(40.3487,-74.6593),(40.7968,-74.4815),(40.3043,-73.9923),(41.3948,-73.4540),(41.1792,-73.1894),(41.3083,-72.9279),(41.0907,-73.9179),(40.6446,-73.7824),(40.6957,-74.1776),(40.5884,-73.6579),(41.1177,-73.4082),(40.7573,-73.9541),(40.7891,-73.1350),(41.1148,-74.1496),(40.5697,-74.6100)]
 P=[(40.7359,-73.9911),(40.8510,-73.9705),(40.7454,-74.0279),(40.75,-74.048),(40.7663,-73.921),(40.8135,-74.217),(40.6767,-74.012),(40.7357,-74.1724),(40.7580,-73.9855),(40.7074,-74.0113),(40.6413,-73.7781),(40.8621,-73.8986),(40.5749,-73.9859),(40.7282,-73.7949),(40.6437,-74.0739),(40.9168,-74.1718),(40.7891,-74.0565),(40.6782,-73.9442),(40.8448,-73.8648),(40.9312,-73.8988)]
 def pt():
-    a=rnd.choice(P);return (round(a[0]+rnd.uniform(-.015,.015),5),round(a[1]+rnd.uniform(-.018,.018),5))
+    a=rnd.choice(WIDE if rnd.random()<.6 else P);return (round(a[0]+rnd.uniform(-.015,.015),5),round(a[1]+rnd.uniform(-.018,.018),5))
 def get(p):
     try: return json.load(urllib.request.urlopen(B+p,timeout=100))
     except urllib.error.HTTPError as e: return {'error':json.load(e)['error'],'code':e.code}
@@ -65,7 +68,7 @@ if __name__=='__main__':
     def lookup(ns):
         S={s for x in need[ns] for s in x[:2]};fr=[]
         for f in FILES[ns]:
-            z=zipfile.ZipFile(f'data/gtfs/{f}.zip');d=pl.read_csv(z.read('stop_times.txt'),infer_schema=False,truncate_ragged_lines=True).select('trip_id','stop_id','arrival_time','departure_time').with_columns(pl.col('stop_id').str.strip_chars()).filter(pl.col('stop_id').is_in(list(S)));fr.append(d)
+            z=zipfile.ZipFile(f'{DATA}/{f}.zip');d=pl.read_csv(z.read(next(n for n in z.namelist() if n.split('/')[-1]=='stop_times.txt' and '__MACOSX' not in n)),infer_schema=False,truncate_ragged_lines=True).select('trip_id','stop_id','arrival_time','departure_time').with_columns(pl.col('stop_id').str.strip_chars()).filter(pl.col('stop_id').is_in(list(S)));fr.append(d)
         D=pl.concat(fr);at=collections.defaultdict(set)
         def s(x):
             h,m,q=(x or '0:0:-1').strip().split(':') if (x or '').strip() else ('0','0','-1');return int(h)*3600+int(m)*60+int(q)

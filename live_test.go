@@ -1,6 +1,8 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -259,5 +261,107 @@ func TestCalm(t *testing.T) {
 	}
 	if got := headsign("158 FORT LEE MED WEST", "158"); got != "Fort Lee Med West" {
 		t.Error(got)
+	}
+}
+
+// Terminals often have paths of their own that the street map does not join to anything.
+func TestIsland(t *testing.T) {
+	g := &Graph{Off: []int32{0}}
+	node := func(la, lo float32, main bool, to ...int32) {
+		g.Lat, g.Lon, g.Main = append(g.Lat, la), append(g.Lon, lo), append(g.Main, main)
+		for _, x := range to {
+			g.To, g.Walk = append(g.To, x), append(g.Walk, 100)
+		}
+		g.Off = append(g.Off, int32(len(g.To)))
+	}
+	node(40.70, -73.90, true, 1)
+	node(40.7001, -73.90, true, 0)
+	for i := int32(0); i < 30; i++ {
+		var to []int32
+		if i > 0 {
+			to = append(to, 1+i)
+		}
+		if i < 29 {
+			to = append(to, 3+i)
+		}
+		node(40.71+float32(i)*.0001, -73.90, false, to...)
+	}
+	g.index()
+	tt := &Timetable{Stops: []Stop{{Kind: Light, Lat: 40.711, Lon: -73.9}, {Kind: Bus, Lat: 40.70, Lon: -73.9}}}
+	w := &World{G: g, TT: tt}
+	if n, _ := w.nearest(40.711, -73.9); n > 1 {
+		t.Error("an island without a stop was used")
+	}
+	tt.Link(g)
+	if tt.Stops[0].Node != 12 || tt.Stops[1].Node != 0 {
+		t.Errorf("stops at %d and %d", tt.Stops[0].Node, tt.Stops[1].Node)
+	}
+	if n, _ := w.nearest(40.711, -73.9); n != 12 {
+		t.Errorf("trip ends at %d", n)
+	}
+}
+
+func TestZipFolder(t *testing.T) {
+	for in, want := range map[string]string{"a_2026/stops.txt": "stops.txt", "stops.txt": "stops.txt", "__MACOSX/._stops.txt": ""} {
+		if got := gtfsFile(in); got != want {
+			t.Errorf("%s: %q", in, got)
+		}
+	}
+	if got := headsign("1 PENN STATION-Exact Fare", "1"); got != "Penn Station" {
+		t.Error(got)
+	}
+}
+
+func TestAirTrainNewark(t *testing.T) {
+	dir := t.TempDir()
+	os.Mkdir(dir+"/gtfs", 0o755)
+	if err := checkSchedule(airTrainNewark()); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(dir+"/airtrain_ewr.zip", airTrainNewark(), 0o644)
+	tt, err := LoadTimetable(dir, time.Date(2026, 12, 28, 12, 0, 0, 0, nyc), t.Logf)
+	if err != nil || len(tt.Stops) != 6 || len(tt.Stale) != 0 {
+		t.Fatal(err, len(tt.Stops), tt.Stale)
+	}
+	w := &World{TT: tt}
+	n := w.direct(tt.StopID["airewr|rail"], tt.StopID["airewr|a"], 9*3600, 5)
+	if len(n) != 5 || n[0].Arr-n[0].T != 20*60 || n[1].T-n[0].T != 5*60 {
+		t.Errorf("%+v", n)
+	}
+	n = w.direct(tt.StopID["airewr|b"], tt.StopID["airewr|rail"], 9*3600, 1)
+	if len(n) != 1 || n[0].Arr-n[0].T != 11*60 {
+		t.Errorf("back: %+v", n)
+	}
+}
+
+// An agency may put its next schedule up before the old one ends.
+func TestScheduleNotBegunYet(t *testing.T) {
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	w, _ := z.Create("calendar.txt")
+	w.Write([]byte("service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nwd,1,1,1,1,1,0,0,20270103,20271231\nsa,0,0,0,0,0,1,0,20270103,20271231\n"))
+	z.Close()
+	r, _ := zip.NewReader(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	for day, want := range map[int]string{26: "sa", 28: "wd"} {
+		if s, stale := services(r, time.Date(2026, 12, day, 0, 0, 0, 0, nyc)); !s[want] || len(s) != 1 || !stale {
+			t.Errorf("Dec %d: %v %v", day, s, stale)
+		}
+	}
+	if s, stale := services(r, time.Date(2027, 1, 4, 0, 0, 0, 0, nyc)); !s["wd"] || stale {
+		t.Error("the schedule in force was not used", s, stale)
+	}
+}
+
+func TestState(t *testing.T) {
+	for _, x := range []struct {
+		n, want string
+		la, lo  float32
+	}{{"Stamford", "CT", 41.0534, -73.5387}, {"Greenwich", "CT", 41.0262, -73.6282}, {"Port Chester", "", 41.0018, -73.6657}, {"Ridgefield", "CT", 41.2815, -73.4982}, {"Brewster", "", 41.3976, -73.6171},
+		{"Danbury", "CT", 41.3948, -73.454}, {"New Haven", "CT", 41.3083, -72.9279}, {"Port Jefferson", "", 40.9465, -73.0693}, {"Glen Cove", "", 40.8623, -73.6337}, {"Tottenville", "", 40.5083, -74.2355}, {"Perth Amboy", "NJ", 40.5067, -74.2654},
+		{"St George", "", 40.6437, -74.0739}, {"Bayonne", "NJ", 40.6687, -74.1143}, {"Elizabeth", "NJ", 40.664, -74.2107}, {"Mariners Harbor", "", 40.635, -74.16}, {"Battery Park", "", 40.7033, -74.017}, {"Exchange Place", "NJ", 40.7163, -74.0329}, {"Hoboken Terminal", "NJ", 40.7349, -74.0291},
+		{"Inwood Hill", "", 40.8725, -73.9255}, {"Fort Lee", "NJ", 40.8509, -73.9701}, {"Alpine", "NJ", 40.9557, -73.9312}, {"Piermont", "", 41.042, -73.9182}, {"Suffern", "", 41.1148, -74.1496}, {"Mahwah", "NJ", 41.0887, -74.1438}, {"Warwick", "", 41.2565, -74.3599}, {"Sandy Hook", "NJ", 40.45, -73.995}, {"Rockaway", "", 40.58, -73.83}, {"Coney Island", "", 40.575, -73.98}} {
+		if got := state(x.la, x.lo); got != x.want {
+			t.Errorf("%s is in %q", x.n, got)
+		}
 	}
 }

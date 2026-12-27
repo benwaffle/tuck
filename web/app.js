@@ -236,7 +236,7 @@ function times(l, reach = 0) {
   const txt = x => until(x.t).replace(/ [AP]M$/, '');
   return h('span', { class: 'times' }, t.slice(0, at).map(x => h('s', {}, txt(x).replace(' min', ''))), h('b', { class: i >= 0 && t[at].live && 'live' }, txt(t[at])), t.slice(at + 1, 3).map(x => h('span', { class: 'dim small' }, txt(x).replace(' min', ''))));
 }
-const lineRow = (l, reach, under) => h('div', { class: 'dep' }, badge(l), h('span', { class: 'head' }, l.head, under && h('small', {}, under)), times(l, reach));
+const lineRow = (l, reach, under) => h('div', { class: 'dep' }, badge(l), h('span', { class: 'head' }, l.head, (l.by || under) && h('small', {}, [l.by, under].filter(Boolean).join(' · '))), times(l, reach));
 const fresh = b => ({ ...b, lines: b.lines.map(l => ({ ...l, times: l.times.filter(t => t.t > now() - 20) })).filter(l => l.times.length) });
 
 function home() {
@@ -424,7 +424,7 @@ function trip(s) {
       return [h('b', {}, `${l.m === 'bike' ? 'Ride' : 'Walk'} to ${n?.m === 'ride' ? n.from : s.to?.name && !s.to.here ? s.to.name : 'your destination'}`), h('div', { class: 'dim small' }, [`${mins(l.en - l.st) || 1} min`, miles(l.len || 0), l.m === 'bike' && l.up > 8 && `${Math.round(l.up * 3.28 / 10) * 10} ft climb`, l.m === 'bike' && l.lane >= .3 && `${Math.round(l.lane * 100)}% bike lanes`].filter(Boolean).join(' · ')), l.via && h('div', { class: 'dim small' }, l.via.split(', ').join(' → '))];
     }
     const late = mins(Math.abs(l.delay || 0)), n = (l.stops?.length || 0) + 1, then = (l.next || []).filter(n => n.t > l.st + 20).slice(0, 2);
-    return [h('b', { class: 'stop' }, l.from), h('div', { class: 'row' }, badge(l), h('span', { class: 'head' }, l.head),
+    return [h('b', { class: 'stop' }, l.from), h('div', { class: 'row' }, badge(l), h('span', { class: 'head' }, l.head, l.by && h('small', {}, l.by)),
       l.state === 'cancelled' ? h('b', { class: 'small', style: 'color:var(--warn)' }, 'Cancelled') : l.live ? h('span', { class: `small ${late > 3 && l.delay > 0 ? 'late' : 'live'}` }, late < 1 ? 'On time' : l.delay > 0 ? `${late} min late` : `${late} min early`) : h('span', { class: 'dim small' }, 'Scheduled')),
       h('button', { class: 'also', onclick: () => go({ name: 'upcoming', leg: { route: l.route, kind: l.kind, from: l.from, to: l.to, froms: l.froms, tos: l.tos, st: l.st, walk: legs[i - 1] ? legs[i - 1].en - legs[i - 1].st : 0 } }) }, then.length ? h('span', { class: 'dim' }, 'Or ', then.map((n, i) => [i ? ', ' : '', h('span', { class: n.live && 'live' }, `${n.route === l.route ? '' : n.route + ' '}${clock(n.t).replace(/ [AP]M/, '')}`)])) : null, h('b', {}, 'All departures'), icon('next')),
       l.alerts?.length ? h('details', { class: 'alert', 'data-k': 'a' + i }, h('summary', {}, l.alerts.length > 1 ? `${l.alerts.length} service alerts` : 'Service alert'), l.alerts.map(x => h('p', {}, x))) : null,

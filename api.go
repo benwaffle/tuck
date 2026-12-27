@@ -134,6 +134,7 @@ func one(j *Journey) []Journey {
 type Line struct {
 	Route string `json:"route"`
 	Kind  string `json:"kind"`
+	By    string `json:"by,omitempty"`
 	Color string `json:"color,omitempty"`
 	Head  string `json:"head"`
 	Times []When `json:"times"`
@@ -185,7 +186,7 @@ func (w *World) board(si int32, sec int32, each int) Board {
 				if !ok {
 					n = len(b.Lines)
 					at[k] = n
-					b.Lines = append(b.Lines, Line{Route: r.Name, Kind: r.Kind, Color: r.Color, Head: head})
+					b.Lines = append(b.Lines, Line{Route: r.Name, Kind: r.Kind, Color: r.Color, Head: head, By: feedDefs[r.Feed].Agency})
 				}
 				d := p.Dep(t, int(x.Pos))
 				b.Lines[n].Times = append(b.Lines[n].Times, When{tt.Base + int64(d), i.live})

@@ -1,10 +1,19 @@
 # Tuck
 
-Directions for New York City and northeastern New Jersey that mix public transport with a folding bike.
+Directions for New York City, its New Jersey, Long Island and Hudson Valley suburbs and southwestern Connecticut that mix public transport with a folding bike.
 You can ride at the start, in the middle, at the end or not at all; every trip is compared with transit alone and cycling alone.
 
-One Go program serves a phone-first web app that installs to the home screen. It covers the subway, MTA buses, LIRR,
-Metro-North, NJ Transit trains, buses and light rail, PATH, NYC Ferry and NY Waterway.
+One Go program serves a phone-first web app that installs to the home screen. It covers:
+
+- the subway, MTA buses, LIRR and Metro-North; NJ Transit trains, buses and light rail; PATH; both AirTrains; the Roosevelt Island tram
+- the Staten Island Ferry, NYC Ferry, NY Waterway and Seastreak
+- Long Island: NICE, Suffolk, Long Beach, Glen Cove and Huntington buses
+- Hudson Valley: Bee-Line, Hudson Link, Rockland, Clarkstown, Putnam, Kiryas Joel, Monroe, Monsey Trails, Leprechaun
+- New Jersey: Academy, Lakeland, Somerset County, Hoboken Hop, Rutgers, Princeton
+- Connecticut: CTtransit, Norwalk, Bridgeport, Milford, Danbury
+
+It leaves out services that need a booking (Amtrak, long-distance coaches, dial-a-ride). The map runs from Trenton to New Haven
+and from Asbury Park to Danbury; `feedDefs` in `gtfs.go` lists every timetable.
 
 ## Run it
 
@@ -59,6 +68,6 @@ Or by hand: `fly deploy --ha=false`.
     python3 test/battle.py [url] [n] [seed]   # random real trips, each ride looked up in the raw timetables and feeds
     node test/ui.js outdir [light|dark] [url]; node test/offline.js [url]
 
-Tests that need real data skip without it. `battle.py` expects `data/gtfs` and needs polars and gtfs-realtime-bindings.
+Tests that need real data skip without it. `battle.py` reads the timetables from $GTFS (`data/gtfs` by default) and needs polars and gtfs-realtime-bindings.
 
 Map data © OpenStreetMap contributors. Timetables and live times come from the agencies.

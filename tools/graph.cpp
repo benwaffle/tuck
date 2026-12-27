@@ -42,8 +42,8 @@ struct H1:osmium::handler::Handler{void way(const osmium::Way&w){
   ways.push_back(move(o));}};
 struct P{double lat,lon;bool sig;};unordered_map<int64_t,P> pos;
 struct H2:osmium::handler::Handler{void node(const osmium::Node&n){if(cnt.count(n.id()))pos[n.id()]={n.location().lat(),n.location().lon(),is(n.tags()["highway"],{"traffic_signals"})};}};
-vector<int16_t> dem[4];
-float elev(double la,double lo){int a=floor(la),b=floor(lo);int i=(a-40)*2+(b+75);if(i<0||i>3)return 0;double y=(a+1-la)*3600,x=(lo-b)*3600;double s=0;int c=0;
+vector<int16_t> dem[6];
+float elev(double la,double lo){int a=floor(la),b=floor(lo);if(a<40||a>41||b<-75||b>-73)return 0;int i=(a-40)*3+(b+75);double y=(a+1-la)*3600,x=(lo-b)*3600;double s=0;int c=0;
   for(int dy=-1;dy<=1;dy++)for(int dx=-1;dx<=1;dx++){int r=min(3600,max(0,(int)lround(y)+dy)),q=min(3600,max(0,(int)lround(x)+dx));uint16_t v=dem[i][r*3601+q];int16_t e=(v>>8)|(v<<8);if(e>-100){s+=max<int>(e,0);c++;}}return c?s/c:0;}
 double dist(P&a,P&b){double k=111320;double dy=(a.lat-b.lat)*k,dx=(a.lon-b.lon)*k*cos(a.lat*M_PI/180);return hypot(dx,dy);}
 struct E{int a,b;float len;int bf,bb,w;/*deciseconds*/int g0,g1,name;uint8_t flag;};
@@ -72,8 +72,8 @@ int places(string pbf,string out){loadTowns(pbf);pf.open(out);pf.precision(7);{o
 int main(int c,char**v){
   if(c<5){cerr<<"usage: graph map.osm.pbf dem-dir graph.bin places.tsv\n";return 2;}
   if(int e=places(v[1],v[4]))return e;
-  string pbf=v[1],demd=v[2],out=v[3];const char*dn[4]={"N40W075","N40W074","N41W075","N41W074"};
-  for(int i=0;i<4;i++){ifstream f(demd+"/"+dn[i]+".hgt",ios::binary);dem[i].resize(3601*3601);f.read((char*)dem[i].data(),3601*3601*2);if(!f)throw runtime_error("dem");}
+  string pbf=v[1],demd=v[2],out=v[3];const char*dn[6]={"N40W075","N40W074","N40W073","N41W075","N41W074","N41W073"};
+  for(int i=0;i<6;i++){ifstream f(demd+"/"+dn[i]+".hgt",ios::binary);dem[i].resize(3601*3601);f.read((char*)dem[i].data(),3601*3601*2);if(!f)throw runtime_error("dem");}
   {osmium::io::Reader r(pbf,osmium::osm_entity_bits::way);H1 h;osmium::apply(r,h);}
   {osmium::io::Reader r(pbf,osmium::osm_entity_bits::node);H2 h;osmium::apply(r,h);}
   unordered_map<int64_t,int> id;vector<P> N;vector<float> el;vector<char> br;

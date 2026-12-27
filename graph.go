@@ -26,7 +26,8 @@ type Graph struct {
 	Lane         []bool
 	Names        []string
 	Main         []bool
-	grid         map[int32][]int32
+	grid, isles  map[int32][]int32 // nodes by map cell: joined to the streets, and not
+	isle         map[int32]int32   // which island a node is on, or -1
 }
 
 func LoadGraph(path string) (*Graph, error) {
@@ -122,24 +123,51 @@ func cell(la, lo float32) int32 {
 	return int32(math.Floor(float64(la)*300))*200000 + int32(math.Floor(float64(lo)*300)) + 100000
 }
 
+// Paths that do not join the rest of the street network, such as those around an airport
+// terminal, are islands: a trip can only start or end there if a train or bus calls.
+const smallIsland = 20
+
 func (g *Graph) index() {
-	g.grid = map[int32][]int32{}
+	g.grid, g.isles, g.isle = map[int32][]int32{}, map[int32][]int32{}, map[int32]int32{}
+	var todo []int32
 	for i := range g.Lat {
-		if !g.Main[i] {
+		k := cell(g.Lat[i], g.Lon[i])
+		if g.Main[i] {
+			for z := g.Off[i]; z < g.Off[i+1]; z++ {
+				if g.Walk[z] > 0 {
+					g.grid[k] = append(g.grid[k], int32(i))
+					break
+				}
+			}
 			continue
 		}
-		for z := g.Off[i]; z < g.Off[i+1]; z++ {
-			if g.Walk[z] > 0 {
-				k := cell(g.Lat[i], g.Lon[i])
-				g.grid[k] = append(g.grid[k], int32(i))
-				break
+		if _, ok := g.isle[int32(i)]; ok {
+			continue
+		}
+		todo = append(todo[:0], int32(i))
+		g.isle[int32(i)] = -1
+		for q := 0; q < len(todo); q++ {
+			for z := g.Off[todo[q]]; z < g.Off[todo[q]+1]; z++ {
+				if t := g.To[z]; g.Walk[z] > 0 {
+					if _, ok := g.isle[t]; !ok {
+						g.isle[t] = -1
+						todo = append(todo, t)
+					}
+				}
 			}
+		}
+		if len(todo) < smallIsland {
+			continue
+		}
+		for _, n := range todo {
+			g.isle[n] = int32(i)
+			k := cell(g.Lat[n], g.Lon[n])
+			g.isles[k] = append(g.isles[k], n)
 		}
 	}
 }
 
-// Nearest returns the closest walkable node and its distance in metres, or -1.
-func (g *Graph) Nearest(la, lo float32) (int32, float64) {
+func (g *Graph) nearest(grid map[int32][]int32, la, lo float32, ok func(int32) bool) (int32, float64) {
 	best, bd := int32(-1), 1e18
 	for r := 0; r < 6 && (best < 0 || r < 2); r++ {
 		for i := -r; i <= r; i++ {
@@ -147,7 +175,10 @@ func (g *Graph) Nearest(la, lo float32) (int32, float64) {
 				if max(i, -i, j, -j) != r {
 					continue
 				}
-				for _, n := range g.grid[cell(la+float32(i)/300, lo+float32(j)/300)] {
+				for _, n := range grid[cell(la+float32(i)/300, lo+float32(j)/300)] {
+					if ok != nil && !ok(n) {
+						continue
+					}
 					if d := metres(la, lo, g.Lat[n], g.Lon[n]); d < bd {
 						best, bd = n, d
 					}
@@ -158,14 +189,36 @@ func (g *Graph) Nearest(la, lo float32) (int32, float64) {
 	return best, bd
 }
 
+// Nearest returns the closest walkable node and its distance in metres, or -1.
+func (g *Graph) Nearest(la, lo float32) (int32, float64) { return g.nearest(g.grid, la, lo, nil) }
+
+// nearest is the place to join the streets, or an island that transit serves.
+func (w *World) nearest(la, lo float32) (int32, float64) {
+	n, d := w.G.Nearest(la, lo)
+	if d < 250 || len(w.TT.served) == 0 {
+		return n, d
+	}
+	if m, e := w.G.nearest(w.G.isles, la, lo, func(n int32) bool { return w.TT.served[w.G.isle[n]] }); m >= 0 && e < d-150 {
+		return m, e
+	}
+	return n, d
+}
+
 // Link attaches stops to the street network.
 func (tt *Timetable) Link(g *Graph) (unlinked int) {
+	tt.served = map[int32]bool{}
 	for i := range tt.Stops {
 		s := &tt.Stops[i]
 		if s.Kind == "" {
 			continue
 		}
 		n, d := g.Nearest(s.Lat, s.Lon)
+		if n < 0 || d > 250 {
+			if m, e := g.nearest(g.isles, s.Lat, s.Lon, nil); m >= 0 && e < 100 {
+				n, d = m, e
+				tt.served[g.isle[m]] = true
+			}
+		}
 		if n < 0 || d > 400 {
 			unlinked++
 			continue

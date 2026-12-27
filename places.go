@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -167,8 +168,36 @@ func houseNum(s string) int32 {
 	return n
 }
 
-// area names the neighbourhood and town around a point.
+// state is "NJ" or "CT", or nothing in New York. Many town names repeat across state lines.
+func state(la, lo float32) string {
+	at := func(l [][2]float32) float32 { // the border's longitude at this latitude
+		for i := 1; i < len(l); i++ {
+			if a, b := l[i-1], l[i]; la <= b[0] {
+				return a[1] + (max(la, a[0])-a[0])/(b[0]-a[0])*(b[1]-a[1])
+			}
+		}
+		return l[len(l)-1][1]
+	}
+	if la > 40.985 && lo > at([][2]float32{{40.988, -73.657}, {41.013, -73.655}, {41.1007, -73.7277}, {41.2128, -73.4829}, {41.2953, -73.551}, {41.364, -73.543}, {41.45, -73.527}}) {
+		return "CT"
+	}
+	if la < 40.49 && lo < -73.9 || lo < at([][2]float32{{40.49, -74.262}, {40.52, -74.25}, {40.555, -74.232}, {40.6, -74.203}, {40.642, -74.187}, {40.6421, -74.145}, {40.648, -74.09}, {40.652, -74.052},
+		{40.7, -74.03}, {40.75, -74.018}, {40.82, -73.975}, {40.88, -73.936}, {40.998, -73.902}, {41.357, -74.695}}) {
+		return "NJ"
+	}
+	return ""
+}
+
+// area names the neighbourhood, the town and, outside New York, the state around a point.
 func (p *Places) area(la, lo float32, not, town string) string {
+	a, s := p.around(la, lo, not, town), state(la, lo)
+	if a == "" || s == "" {
+		return a + s
+	}
+	return a + ", " + s
+}
+
+func (p *Places) around(la, lo float32, not, town string) string {
 	best, name := 1800.0, ""
 	x, y := int(la*50), int(lo*50)
 	for i := x - 2; i <= x+2; i++ {
@@ -503,7 +532,10 @@ func calm(s string) string {
 }
 
 // headsign drops a route number repeated at the front: "158 FORT LEE" on the 158 is "Fort Lee".
+var fareNote = regexp.MustCompile(`\s*-\s*(Exa\w*( F\w*)?|Free Fare)$`)
+
 func headsign(h, route string) string {
+	h = fareNote.ReplaceAllString(h, "")
 	if t := strings.TrimPrefix(h, route+" "); t != "" && route != "" {
 		h = t
 	}

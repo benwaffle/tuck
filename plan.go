@@ -20,6 +20,7 @@ type Leg struct {
 	Kind  string    `json:"kind,omitempty"`
 	Route string    `json:"route,omitempty"`
 	Color string    `json:"color,omitempty"`
+	By    string    `json:"by,omitempty"` // the agency, where the number alone would not say
 	Head  string    `json:"head,omitempty"`
 	From  string    `json:"from,omitempty"`
 	To    string    `json:"to,omitempty"`
@@ -216,7 +217,7 @@ func (w *World) describe(l *Leg) {
 	r := &tt.Routes[p.Route]
 	t := w.trip(l.pat, int(l.trip))
 	l.St, l.En = tt.Base+int64(p.Dep(int(l.trip), int(l.on))), tt.Base+int64(p.Arr(int(l.trip), int(l.off)))
-	l.Kind, l.Route, l.Color, l.Head = r.Kind, r.Name, r.Color, t.head
+	l.Kind, l.Route, l.Color, l.Head, l.By = r.Kind, r.Name, r.Color, t.head, feedDefs[r.Feed].Agency
 	a, b := &tt.Stops[p.Stops[l.on]], &tt.Stops[p.Stops[l.off]]
 	l.From, l.To, l.FromS, l.ToS = a.Name, b.Name, r.NS+"|"+a.ID, r.NS+"|"+b.ID
 	l.Trip, l.Live, l.Delay = t.key, t.live, t.delay
@@ -452,10 +453,10 @@ func (w *World) departBy(q Query, by int32) (int32, bool) {
 }
 
 func (w *World) Plan(q Query, by int32) (*Plan, error) {
-	if n, d := w.G.Nearest(q.From[0], q.From[1]); n < 0 || d > 1500 {
+	if n, d := w.nearest(q.From[0], q.From[1]); n < 0 || d > 1500 {
 		return nil, fmt.Errorf("the start is outside the area covered")
 	}
-	if n, d := w.G.Nearest(q.To[0], q.To[1]); n < 0 || d > 1500 {
+	if n, d := w.nearest(q.To[0], q.To[1]); n < 0 || d > 1500 {
 		return nil, fmt.Errorf("the destination is outside the area covered")
 	}
 	q.Mode = ModeAny

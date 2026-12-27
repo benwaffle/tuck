@@ -70,7 +70,26 @@ var liveFeeds = []liveFeed{
 	{"MTA buses", "mtabus", "https://gtfsrt.prod.obanyc.com/tripUpdates"},
 	{"NYC Ferry", "ferry", "https://nycferry.connexionz.net/rtt/public/utility/gtfsrealtime.aspx/tripupdate"},
 	{"NY Waterway", "waterway", "https://nywaterway.connexionz.net/rtt/public/utility/gtfsrealtime.aspx/tripupdate"},
+	{"CTtransit", "cttransit", ctRT + "TripUpdate/TripUpdates.pb"},
+	{"CTtransit positions", "cttransit", ctRT + "Vehicle/VehiclePositions.pb"},
+	{"CTtransit alerts", "cttransit", ctRT + "Alert/Alerts.pb"},
+	{"Norwalk", "norwalk", norwalkRT + "tripupdate"},
+	{"Norwalk positions", "norwalk", norwalkRT + "vehicleposition"},
+	{"Suffolk", "suffolk", "https://tracksctbus.org/gtfs-rt/tripupdates"},
+	{"Suffolk positions", "suffolk", "https://tracksctbus.org/gtfs-rt/vehiclepositions"},
+	{"Suffolk alerts", "suffolk", "https://tracksctbus.org/gtfs-rt/alerts"},
+	{"Hoboken", "hoboken", passio("hoboken") + "realtime/tripUpdates"},
+	{"Hoboken positions", "hoboken", passio("hoboken") + "realtime/vehiclePositions"},
+	{"Danbury", "hartct", passio("hart") + "realtime/tripUpdates"},
+	{"Danbury positions", "hartct", passio("hart") + "realtime/vehiclePositions"},
+	{"Rutgers", "rutgers", "https://rutgers.tripshot.com/v1/gtfs/realtime/tripUpdate"},
+	{"Rutgers positions", "rutgers", "https://rutgers.tripshot.com/v1/gtfs/realtime/vehiclePosition"},
 }
+
+const (
+	ctRT      = "https://cttprdtmgtfs.ctttrpcloud.com/TMGTFSRealTimeWebService/"
+	norwalkRT = "https://mystop.norwalktransit.com/InfoPoint/gtfs-realtime.ashx?type="
+)
 
 const (
 	busPositions = "https://gtfsrt.prod.obanyc.com/vehiclePositions"
@@ -137,7 +156,7 @@ func poll(ctx context.Context, n *njt) *Snapshot {
 				return
 			}
 			age := int(s.At.Unix() - int64(m.GetHeader().GetTimestamp()))
-			s.States[name] = FeedState{OK: age < 600, Age: age}
+			s.States[name] = FeedState{OK: age < 600 || strings.Contains(name, "alerts") && age < 3*3600, Age: age}
 			s.Feeds[name], s.NS[name] = m, ns
 		})
 	}
@@ -174,6 +193,9 @@ func (b *liveBuilder) hide(t int32) { b.l.Hidden[t>>6] |= 1 << (t & 63) }
 func BuildLive(tt *Timetable, s *Snapshot) *Live {
 	l := &Live{At: s.At, Hidden: make([]uint64, len(tt.Trips)/64+1), StopPats: map[int32][]StopPat{}, ByKey: map[string][2]int32{}, Gone: map[string]bool{},
 		Alerts: map[string][]string{}, Vehicles: map[string]Vehicle{}, Feeds: map[string]FeedState{}}
+	for k, v := range notes {
+		l.Alerts[k] = []string{v}
+	}
 	b := &liveBuilder{tt: tt, l: l, pb: newPatBuilder(), now: int32(s.At.Unix() - tt.Base), seen: map[string]bool{}}
 	names := make([]string, 0, len(s.Feeds))
 	for n := range s.Feeds {

@@ -58,7 +58,7 @@ func main() {
 			log.Fatal(err)
 		}
 		log.Printf("map: %d corners, %d places, %d streets, in %.1fs", len(a.g.Lat), len(a.places.items), len(a.places.streets), time.Since(t0).Seconds())
-		a.download(context.Background())
+		a.download(context.Background(), feedDefs[:mainFeeds]) // the rest follow once the app is up
 		a.dirty.Store(false)
 		if err := a.refreshToday(); err != nil {
 			log.Fatal(err)

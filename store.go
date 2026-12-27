@@ -32,27 +32,44 @@ type App struct {
 	retry   map[string]time.Time
 }
 
-func (a *App) download(ctx context.Context) {
-	for _, f := range feedDefs {
+// download refreshes the given schedules where they are missing or old.
+func (a *App) download(ctx context.Context, feeds []FeedDef) {
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	slots := make(chan bool, 4)
+	for _, f := range feeds {
 		path := filepath.Join(a.dir, "gtfs", f.Name+".zip")
 		every := 20 * time.Hour
 		if f.Name == "subway" {
 			every = 6 * time.Hour // carries the coming week's service changes
 		}
 		st, err := os.Stat(path)
-		if err == nil && time.Since(st.ModTime()) < every || time.Now().Before(a.retry[f.Name]) {
+		if err == nil && time.Since(st.ModTime()) < every {
 			continue
 		}
-		changed, err := a.downloadOne(ctx, f, path)
-		if err != nil {
-			log.Printf("schedule %s: %v", f.Name, err)
-			a.retry[f.Name] = time.Now().Add(30 * time.Minute)
+		mu.Lock()
+		later := time.Now().Before(a.retry[f.Name])
+		mu.Unlock()
+		if later {
 			continue
 		}
-		if changed {
-			a.dirty.Store(true)
-		}
+		slots <- true
+		wg.Go(func() {
+			defer func() { <-slots }()
+			changed, err := a.downloadOne(ctx, f, path)
+			if err != nil {
+				log.Printf("schedule %s: %v", f.Name, err)
+				mu.Lock()
+				a.retry[f.Name] = time.Now().Add(30 * time.Minute)
+				mu.Unlock()
+				return
+			}
+			if changed {
+				a.dirty.Store(true)
+			}
+		})
 	}
+	wg.Wait()
 }
 
 func (a *App) downloadOne(ctx context.Context, f FeedDef, path string) (bool, error) {
@@ -67,36 +84,20 @@ func (a *App) downloadOne(ctx context.Context, f FeedDef, path string) (bool, er
 			b = nil
 		}
 	}
+	if f.Name == "airtrain_ewr" {
+		b = airTrainNewark()
+	}
 	if b == nil {
-		r, err := http.NewRequestWithContext(ctx, "GET", f.URL, nil)
-		if err != nil {
-			return false, err
+		for _, u := range f.URLs {
+			if b, err = getSchedule(ctx, u); err == nil {
+				break
+			}
 		}
-		r.Header.Set("User-Agent", "tuck")
-		res, err := (&http.Client{}).Do(r)
-		if err != nil {
-			return false, err
-		}
-		defer res.Body.Close()
-		if res.StatusCode != 200 {
-			return false, fmt.Errorf("HTTP %d", res.StatusCode)
-		}
-		if b, err = io.ReadAll(io.LimitReader(res.Body, 256<<20)); err != nil {
-			return false, err
-		}
+	} else {
+		err = checkSchedule(b)
 	}
-	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
-		return false, fmt.Errorf("not a zip file (%d bytes)", len(b))
-	}
-	ok := 0
-	for _, e := range z.File {
-		if e.Name == "stops.txt" || e.Name == "trips.txt" || e.Name == "stop_times.txt" {
-			ok++
-		}
-	}
-	if ok != 3 {
-		return false, fmt.Errorf("schedule is incomplete")
+		return false, err
 	}
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b) {
 		now := time.Now()
@@ -106,6 +107,47 @@ func (a *App) downloadOne(ctx context.Context, f FeedDef, path string) (bool, er
 		return false, err
 	}
 	return true, os.Rename(path+".new", path)
+}
+
+func getSchedule(ctx context.Context, url string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 80*time.Second)
+	defer cancel()
+	r, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	r.Header.Set("User-Agent", "tuck")
+	res, err := web.Do(r)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return nil, fmt.Errorf("HTTP %d", res.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, 256<<20))
+	if err != nil {
+		return nil, err
+	}
+	return b, checkSchedule(b)
+}
+
+func checkSchedule(b []byte) error {
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		return fmt.Errorf("not a zip file (%d bytes)", len(b))
+	}
+	ok := 0
+	for _, e := range z.File {
+		switch gtfsFile(e.Name) {
+		case "stops.txt", "trips.txt", "stop_times.txt":
+			ok++
+		}
+	}
+	if ok != 3 {
+		return fmt.Errorf("schedule is incomplete")
+	}
+	return nil
 }
 
 func today() time.Time { return time.Now().In(nyc) }
@@ -196,7 +238,7 @@ func (a *App) run() {
 		if time.Now().Unix()-a.lastUse.Load() < 600 {
 			a.poll(false)
 		}
-		a.download(context.Background())
+		a.download(context.Background(), feedDefs)
 		if a.world.Load().TT.Date != today().Format("2006-01-02") || a.dirty.Swap(false) {
 			if err := a.refreshToday(); err != nil {
 				log.Printf("timetable: %v", err)
