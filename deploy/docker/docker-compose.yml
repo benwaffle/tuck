@@ -1,0 +1,21 @@
+---
+# Copy to tuck/docker-compose.yml in the server repo.
+services:
+  tuck:
+    image: ghcr.io/benwaffle/tuck:latest
+    networks:
+      - server_webgateway
+    environment:
+      - NJT_USERNAME=${NJT_USERNAME:-}
+      - NJT_PASSWORD=${NJT_PASSWORD:-}
+    volumes:
+      - data:/data  # timetables, fetched again if lost
+    mem_limit: 1200m
+    restart: unless-stopped
+
+volumes:
+  data:
+
+networks:
+  server_webgateway:
+    external: true

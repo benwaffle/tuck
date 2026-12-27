@@ -1,0 +1,28 @@
+app = "tuck-ben"
+primary_region = "ewr"
+
+[build]
+
+# Timetables and NJ Transit's login token survive restarts here.
+[[mounts]]
+source = "tuck_data"
+destination = "/data"
+initial_size = "1gb"
+
+[http_service]
+internal_port = 8080
+force_https = true
+auto_stop_machines = "off" # it takes about 20 seconds to start
+auto_start_machines = true
+min_machines_running = 1
+
+[[http_service.checks]]
+grace_period = "2m"
+interval = "30s"
+timeout = "5s"
+method = "GET"
+path = "/healthz"
+
+[[vm]]
+size = "shared-cpu-2x"
+memory = "2gb"

@@ -1,0 +1,64 @@
+# Tuck
+
+Directions for New York City and northeastern New Jersey that mix public transport with a folding bike.
+You can ride at the start, in the middle, at the end or not at all; every trip is compared with transit alone and cycling alone.
+
+One Go program serves a phone-first web app that installs to the home screen. It covers the subway, MTA buses, LIRR,
+Metro-North, NJ Transit trains, buses and light rail, PATH, NYC Ferry and NY Waterway.
+
+## Run it
+
+    tools/mapdata.sh ...   # see below; makes graph.bin.gz and places.tsv.gz
+    go build && TUCK_MAPS=mapdata ./tuck     # http://localhost:8080
+
+Timetables download on the first start and refresh themselves.
+
+| Variable | Default | |
+|---|---|---|
+| `TUCK_LISTEN` | `:8080` | |
+| `TUCK_DATA` | `data` | timetables (about 130 MB); can be lost without harm |
+| `TUCK_MAPS` | `data` | folder with the street graph and search index |
+| `NJT_USERNAME`, `NJT_PASSWORD` | | NJ Transit developer account, for its live times |
+
+### NJ Transit live times
+
+Every other agency's live feed is open. NJ Transit's needs a free account from https://developer.njtransit.com/registration.
+Without one its trips show as "Scheduled". Logins are limited to a few a day, so the token is kept in the data folder.
+
+### Map data
+
+The Docker build does this by itself. By hand (needs g++, libosmium2-dev, osmium-tool, curl):
+
+    g++ -O2 -std=c++17 -o graph tools/graph.cpp -lz -lpthread
+    tools/mapdata.sh ./graph work mapdata
+
+## Deploy
+
+**Fly.io**: about 900 MB of memory at the busiest, so `fly.toml` asks for 2 GB.
+
+    fly apps create tuck-ben        # or change the name in fly.toml
+    fly tokens create deploy -a tuck-ben | gh secret set FLY_API_TOKEN     # CI then deploys every push to main
+    fly secrets set -a tuck-ben NJT_USERNAME=... NJT_PASSWORD=...          # optional
+
+Or by hand: `fly deploy --ha=false`.
+
+**A Docker host behind Caddy**: CI publishes `ghcr.io/<owner>/tuck`; `deploy/docker` has the compose file and Caddy rule.
+
+## How it works
+
+- `gtfs.go` reads the timetables; `graph.go` the streets, with climbing and bike lanes.
+- `router.go` is a multi-criteria RAPTOR. Between rides it searches the whole street network, on foot and by bike, and keeps
+  the trade-offs between arrival time, riding time and number of rides.
+- `live.go` lays the live feeds over the timetable every 30 seconds: delays, cancellations, skipped stops and extra trains.
+- `plan.go` turns results into trips and picks which to show. `places.go` is the address and place search.
+- `web/` is the app: plain JavaScript, with MapLibre and OpenFreeMap for the map.
+
+## Tests
+
+    go test ./...                       # the router against a brute-force solver on 30,000 random networks, live data, NJ Transit login
+    python3 test/battle.py [url] [n] [seed]   # random real trips, each ride looked up in the raw timetables and feeds
+    node test/ui.js outdir [light|dark] [url]; node test/offline.js [url]
+
+Tests that need real data skip without it. `battle.py` expects `data/gtfs` and needs polars and gtfs-realtime-bindings.
+
+Map data © OpenStreetMap contributors. Timetables and live times come from the agencies.

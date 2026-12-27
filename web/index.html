@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tuck</title>
+<meta name="description" content="Trips that mix trains, buses and ferries with a folding bike.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#16191d" media="(prefers-color-scheme:dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tuck">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+<button id="locate" class="fab" aria-label="Show my location"></button>
+<main id="sheet"><button id="grip" aria-label="Resize panel"></button><div id="view"></div></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="prefs"></dialog>
+<dialog id="whenbox"></dialog>
+<noscript>Tuck needs JavaScript.</noscript>
+<script src="/vendor/maplibre-gl-csp.js"></script>
+<script src="/app.js" type="module"></script>
+</body>
+</html>
