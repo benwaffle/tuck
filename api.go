@@ -141,8 +141,9 @@ type Line struct {
 }
 
 type When struct {
-	T    int64 `json:"t"`
-	Live bool  `json:"live,omitempty"`
+	T    int64  `json:"t"`
+	Live bool   `json:"live,omitempty"`
+	Trip string `json:"trip,omitempty"`
 }
 
 type Board struct {
@@ -189,7 +190,7 @@ func (w *World) board(si int32, sec int32, each int) Board {
 					b.Lines = append(b.Lines, Line{Route: r.Name, Kind: r.Kind, Color: r.Color, Head: head, By: feedDefs[r.Feed].Agency})
 				}
 				d := p.Dep(t, int(x.Pos))
-				b.Lines[n].Times = append(b.Lines[n].Times, When{tt.Base + int64(d), i.live})
+				b.Lines[n].Times = append(b.Lines[n].Times, When{tt.Base + int64(d), i.live, tt.Date + "/" + i.key})
 				from = d + 1
 			}
 			if w.Live != nil && !seen[r.ID] {
@@ -336,23 +337,29 @@ func (a *App) status(w http.ResponseWriter, r *http.Request) {
 	reply(w, r, map[string]any{"now": time.Now().Unix(), "rides": out})
 }
 
+// key turns the public name of a trip, "date/key", into its key in this timetable.
+func (w *World) key(trip string) (string, bool) {
+	date, key, _ := strings.Cut(trip, "/")
+	if date == w.TT.Date {
+		return key, true
+	}
+	// named before midnight, or for another day
+	d, err := time.ParseInLocation("2006-01-02", date, nyc)
+	p := strings.SplitN(key, "|", 3)
+	if err != nil || len(p) != 3 {
+		return "", false
+	}
+	off, _ := strconv.Atoi(p[1])
+	return p[0] + tripKey("", int32(off*43200)+int32(dayBase(d)-w.TT.Base), "") + p[2], true
+}
+
 func (w *World) follow(trip, from, to string) Status {
 	tt := w.TT
-	date, key, _ := strings.Cut(trip, "/")
+	key, ok := w.key(trip)
 	f, ok1 := tt.StopID[from]
 	t, ok2 := tt.StopID[to]
-	if !ok1 || !ok2 {
+	if !ok || !ok1 || !ok2 {
 		return Status{State: "gone"}
-	}
-	if date != tt.Date { // planned before midnight, or for another day
-		d, err := time.ParseInLocation("2006-01-02", date, nyc)
-		p := strings.SplitN(key, "|", 3)
-		if err != nil || len(p) != 3 {
-			return Status{State: "gone"}
-		}
-		off, _ := strconv.Atoi(p[1])
-		key = tripKey("", int32(off*43200)+int32(dayBase(d)-tt.Base), "")
-		key = p[0] + key[:len(key)] + p[2]
 	}
 	now := int32(time.Now().Unix() - tt.Base)
 	out := Status{State: "scheduled", Next: w.direct(f, t, now, 4)}
@@ -419,6 +426,7 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("GET /api/station", ready(a.station))
 	m.HandleFunc("GET /api/search", ready(a.search))
 	m.HandleFunc("GET /api/next", ready(a.next))
+	m.HandleFunc("GET /api/run", ready(a.runInfo))
 	m.HandleFunc("GET /api/where", ready(func(w http.ResponseWriter, r *http.Request) {
 		p, err := point2(r.URL.Query().Get("at"))
 		if err != nil {

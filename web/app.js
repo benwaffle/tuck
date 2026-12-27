@@ -73,9 +73,9 @@ function startMap() {
   for (const n of ['touchend', 'touchcancel', 'touchmove', 'movestart']) map.on(n, () => clearTimeout(hold));
   map.on('styleimagemissing', e => { if (e.id[0] === '{') map.addImage(e.id, sign(JSON.parse(e.id)), { pixelRatio: 3 }); });
   // the closest stop within a fingertip, or a few pixels of a mouse
-  const stopAt = (p, r) => map.getLayer('stations') && map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ['picked', 'stations', 'buses'] })
+  const stopAt = (p, r) => map.getLayer('stations') && map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ['picked', 'stations', 'buses', 'changes'] }).filter(f => f.properties.id)
     .sort((a, b) => far(a, p) - far(b, p))[0]?.properties.id;
-  const far = (f, p) => { const q = map.project(f.geometry.coordinates), o = f.properties.off; return Math.hypot(q.x - p.x, q.y - p.y + (typeof o === 'string' ? JSON.parse(o) : o)[1] * Math.min(1, Math.max(0, (17 - map.getZoom()) / 3))); };
+  const far = (f, p) => { const q = map.project(f.geometry.coordinates), o = f.properties.off || [0, 0]; return Math.hypot(q.x - p.x, q.y - p.y + (typeof o === 'string' ? JSON.parse(o) : o)[1] * Math.min(1, Math.max(0, (17 - map.getZoom()) / 3))); };
   map.on('click', e => { const id = stopAt(e.point, matchMedia('(pointer: coarse)').matches ? 10 : 2); if (id) openStation(id); });
   map.on('mousemove', e => { map.getCanvas().style.cursor = stopAt(e.point, 2) ? 'pointer' : ''; });
 }
@@ -97,7 +97,7 @@ function layers() {
   const ink = dark.matches ? '#f2f2ef' : '#15181b';
   map.addLayer({ id: 'walk', type: 'line', source: 'trip', filter: ['==', ['get', 'm'], 'walk'], layout: round, paint: { 'line-color': dark.matches ? '#b9c0c8' : '#5a626b', 'line-width': 5, 'line-dasharray': [0.1, 2] } });
   map.addSource('changes', { type: 'geojson', data: fc(changes) });
-  map.addLayer({ id: 'changes', type: 'circle', source: 'changes', paint: { 'circle-radius': 6, 'circle-color': '#fff', 'circle-stroke-color': '#15181b', 'circle-stroke-width': 3 } });
+  map.addLayer({ id: 'changes', type: 'circle', source: 'changes', paint: { 'circle-radius': ['case', ['get', 'big'], 6, 3.5], 'circle-color': '#fff', 'circle-stroke-color': '#15181b', 'circle-stroke-width': ['case', ['get', 'big'], 3, 1.5] } });
   // names point inward, away from the edges of the map
   for (const east of [false, true]) map.addLayer({ id: east ? 'names-e' : 'names', type: 'symbol', source: 'changes', filter: ['==', ['get', 'east'], east], layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 14, 'text-max-width': 9, 'text-variable-anchor': east ? ['right', 'top-right', 'bottom-right', 'top', 'bottom', 'left'] : ['left', 'top-left', 'bottom-left', 'top', 'bottom', 'right'], 'text-radial-offset': .9, 'text-justify': 'auto', 'text-overlap': 'always', 'text-padding': 3 }, paint: { 'text-color': ink, 'text-halo-color': edge, 'text-halo-width': 2.5 } });
   others();
@@ -114,11 +114,11 @@ function stopsOf(j) {
   // a name goes on the side away from the start or destination pin beside it, else towards the middle
   const all = j.legs.flatMap(l => lonlat(l.g)), xs = all.map(p => p[0]), lo = Math.min(...xs), span = Math.max(...xs) - lo || 1;
   const left = (x, i) => { const f = (x.p[0] - lo) / span, pin = i === out.length - 1 ? all.at(-1) : i === 0 ? all[0] : null; return pin && f > .1 && f < .9 ? pin[0] > x.p[0] : f > .5; };
-  return out.map((x, i) => ({ type: 'Feature', properties: { name: x.name, east: left(x, i) }, geometry: { type: 'Point', coordinates: x.p } }));
+  return out.map((x, i) => ({ type: 'Feature', properties: { name: x.name, big: true, east: left(x, i) }, geometry: { type: 'Point', coordinates: x.p } }));
 }
 const lonlat = g => { const o = []; for (let i = 0; i < g.length; i += 2) o.push([g[i + 1], g[i]]); return o; };
 const bikeHue = () => dark.matches ? '#ff7a40' : '#d13b00';
-function pad() { return innerWidth >= 800 ? { top: 50, bottom: 50, left: 450, right: 60 } : { top: 60, left: 40, right: 60, bottom: Math.min(innerHeight * .62, innerHeight - sheetY + 30) }; }
+function pad() { return innerWidth >= 800 ? { top: 50, bottom: 50, left: 450, right: 60 } : { top: 60, left: 50, right: 90, bottom: Math.min(innerHeight * .62, innerHeight - sheetY + 30) }; }
 const mid = () => { const p = pad(); return [(p.left - p.right) / 2, (p.top - p.bottom) / 2]; };
 function draw(j, fit = true) {
   if (!map) return;
@@ -178,8 +178,8 @@ function pick(s) {
 }
 // One stop is open at a time: another takes its place, and Back leads home.
 function openStation(id) {
-  const s = history.state;
-  if (s?.name !== 'station') go({ name: 'station', id, over: s?.name });
+  const s = screen();
+  if (s.name !== 'station') go({ name: 'station', id, over: s.name });
   else if (s.id !== id) { const n = { ...s, id }; swapState(n); render(n); }
 }
 async function drop(p) {
@@ -253,7 +253,7 @@ const snap = n => setSheet(stops()[n]);
 }
 
 // ---- preferences
-const DEF = { maxbike: 40, pace: '1', fold: 60, without: [] };
+const DEF = { maxbike: 40, pace: '1', without: [] }, FOLD = 60; // seconds to fold or unfold
 let pref = { ...DEF, ...store.get('prefs', {}) };
 const link = (href, t) => h('a', { href, target: '_blank', rel: 'noopener' }, t);
 function openPrefs() {
@@ -261,11 +261,10 @@ function openPrefs() {
   const out = h('b', { class: 'end' }, `${p.maxbike} min`);
   const kinds = [['subway', 'Subway'], ['bus', 'Local and select buses'], ['express', 'Express buses'], ['path', 'PATH'], ['rail', 'LIRR, Metro-North and NJ Transit trains'], ['lightrail', 'Light rail'], ['ferry', 'Ferries']];
   d.replaceChildren(h('form', { method: 'dialog', onsubmit: () => { pref = p; store.set('prefs', p); view?.replan?.(); } },
-    h('h1', {}, 'Trip options'),
+    h('h1', {}, 'Trip options'), h('h2', {}, 'Riding'),
     h('label', { class: 'v' }, 'Longest single ride', out, h('input', { type: 'range', min: 5, max: 90, step: 5, value: p.maxbike, oninput: e => { p.maxbike = +e.target.value; out.textContent = `${p.maxbike} min`; } })),
-    h('label', {}, 'Riding pace', h('select', { onchange: e => p.pace = e.target.value }, [['1.25', 'Relaxed'], ['1', 'Normal, 10 mph'], ['0.8', 'Quick']].map(([v, t]) => h('option', { value: v, selected: v === p.pace }, t)))),
-    h('label', {}, 'Time to fold or unfold', h('select', { onchange: e => p.fold = +e.target.value }, [[20, '20 seconds'], [60, '1 minute'], [120, '2 minutes']].map(([v, t]) => h('option', { value: v, selected: v === p.fold }, t)))),
-    kinds.map(([k, t]) => h('label', {}, t, h('input', { type: 'checkbox', checked: !p.without.includes(k), onchange: e => p.without = e.target.checked ? p.without.filter(x => x !== k) : [...p.without, k] }))),
+    h('label', {}, 'Riding pace', h('select', { onchange: e => p.pace = e.target.value }, [['1.25', 'Relaxed, 8 mph'], ['1', 'Normal, 10 mph'], ['0.8', 'Quick, 12.5 mph']].map(([v, t]) => h('option', { value: v, selected: v === p.pace }, t)))),
+    h('h2', {}, 'Include'), kinds.map(([k, t]) => h('label', {}, t, h('input', { type: 'checkbox', checked: !p.without.includes(k), onchange: e => p.without = e.target.checked ? p.without.filter(x => x !== k) : [...p.without, k] }))),
     h('button', { class: 'go wide' }, 'Done'),
     h('p', { class: 'credits' }, link('https://github.com/benwaffle/tuck', 'Tuck on GitHub'), '. Streets and places © ', link('https://www.openstreetmap.org/copyright', 'OpenStreetMap'), ' contributors. Map by ', link('https://openfreemap.org', 'OpenFreeMap'), ', ', link('https://openmaptiles.org', 'OpenMapTiles'), ' and ', link('https://maplibre.org', 'MapLibre'), '. Hills from NASA. Icons by ', link('https://lucide.dev', 'Lucide'), '. Schedules and live times from the transit agencies, some by way of the ', link('https://mobilitydatabase.org', 'Mobility Database'), '. Not affiliated with any of them.')));
   d.onclick = e => { if (e.target === d) d.close(); };
@@ -276,19 +275,43 @@ function openPrefs() {
 let view = null, timers = [];
 const every = (s, f) => timers.push(setInterval(() => { if (!document.hidden) f(); }, s * 1000));
 const show = (...k) => $('view').replaceChildren(...k.flat(9).filter(x => x != null && x !== false));
+// The address says what is on screen, so a refresh, Back and a shared link all lead to the same thing.
+// "Your location" is left out of it: whoever opens the link starts from where they are.
+const putPlace = p => p && !p.here ? [p.lat, p.lon, p.sub ? `${p.name}~${p.sub}` : p.name].join(',') : null;
+const getPlace = t => { const m = /^(-?[\d.]+),(-?[\d.]+)(?:,(.*))?$/s.exec(t || ''); if (!m) return undefined; const [name, sub] = (m[3] || 'Chosen spot').split('~'); return { name, sub, lat: +m[1], lon: +m[2] }; };
+const tripName = j => [j.leave, ...j.legs.filter(l => l.m === 'ride').map(l => l.trip)].join('~');
+function address(s) {
+  const q = { from: putPlace(s.from), to: putPlace(s.to), time: s.time || null, by: s.time && s.by === 'arr' ? 'arr' : null }, l = s.leg;
+  const p = s.name === 'station' ? { stop: s.id } : s.name === 'run' ? { ride: s.trip, at: s.at, t: s.t }
+    : s.name === 'search' ? { find: s.save ? 'save' : s.field, as: s.save === true ? null : s.save, ...q } : s.name === 'plan' ? q
+      : s.name === 'trip' ? { ...q, trip: s.trip, go: s.going ? 1 : null } : s.name === 'upcoming' ? { on: l.froms, off: l.tos, t: l.st, line: l.route, kind: l.kind, onname: l.from, offname: l.to } : {};
+  const u = new URLSearchParams(Object.entries(p).filter(([, v]) => v != null)).toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/').replace(/%7C/g, '|');
+  return u ? '/?' + u : '/';
+}
+function screen() {
+  const u = new URLSearchParams(location.search), g = k => u.get(k) ?? undefined, over = history.state?.over;
+  const q = { from: getPlace(g('from')), to: getPlace(g('to')), time: +g('time') || 0, by: g('by') || 'dep' };
+  if (g('stop')) return { name: 'station', id: g('stop'), over };
+  if (g('ride')) return { name: 'run', trip: g('ride'), at: g('at'), t: +g('t') || 0 };
+  if (g('find')) return g('find') === 'save' ? { name: 'search', save: g('as') || true } : { name: 'search', field: g('find') === 'from' ? 'from' : 'to', ...q };
+  if (g('on') && g('off')) return { name: 'upcoming', leg: { froms: g('on'), tos: g('off'), st: +g('t') || 0, route: g('line') || '', kind: g('kind') || 'bus', from: g('onname') || 'Departures', to: g('offname') || '' } };
+  if (g('trip')) return { name: 'trip', trip: g('trip'), going: !!g('go'), ...q };
+  return q.from || q.to ? { name: 'plan', ...q } : { name: 'home' };
+}
+// A trip under way is no longer among the plans, so the last few opened are kept on this device.
+const keepTrip = j => { const id = tripName(j); store.set('trips', [{ id, j }, ...store.get('trips', []).filter(x => x.id !== id)].slice(0, 4)); return id; };
 function render(s) {
   view?.leave?.(); timers.forEach(clearInterval); timers = []; following = false;
   $('view').scrollTop = 0;
-  view = ({ home, search, plan, trip, station, upcoming })[s.name](s) || {};
+  view = ({ home, search, plan, trip, station, upcoming, run })[s.name](s) || {};
 }
-function go(s) { history.pushState(s, ''); render(s); }
-function swapState(s) { history.replaceState(s, ''); }
-addEventListener('popstate', e => render(e.state || { name: 'home' }));
+function go(s) { history.pushState({ over: s.over, inside: true }, '', address(s)); render(s); }
+function swapState(s) { history.replaceState({ ...history.state, over: s.over }, '', address(s)); }
+addEventListener('popstate', () => render(screen()));
 const back = () => {
-  const s = history.state;
-  if (s?.name === 'station' && s.over !== 'home') { swapState({ name: 'home' }); render({ name: 'home' }); }
-  else if (s?.name && s.name !== 'home' && history.length > 1) history.back();
-  else go({ name: 'home' });
+  const s = screen();
+  if (s.name === 'station' ? s.over === 'home' : history.state?.inside) history.back();
+  else { swapState({ name: 'home' }); render({ name: 'home' }); }
 };
 const backBtn = () => h('button', { class: 'icon', 'aria-label': 'Back', onclick: back, style: 'margin-inline-start:-12px' }, icon('back'));
 
@@ -329,7 +352,7 @@ function home() {
   draw(null); snap(1);
   const boards = h('div', {}, skeleton(4, 'Finding stops near you')), chips = h('div', { class: 'chips' });
   let data = null, at = null, more = false;
-  const reach = b => rideMins(b.dist) * 60 + pref.fold;
+  const reach = b => rideMins(b.dist) * 60 + FOLD;
   const paint = () => {
     if (!data) return;
     const l = data.map(fresh).filter(b => b.lines.length), rail = l.filter(b => b.kind !== 'bus'), seen = new Set(), bus = [];
@@ -374,7 +397,7 @@ function search(s) {
     if (s.save) { keep(p, s.save); toast(`Saved ${s.save}`); return history.back(); }
     if (!savedAs(p)) remember(p);
     const n = { name: 'plan', from: s.from, to: s.to, time: s.time, by: s.by, [s.field]: p }; if (p.here) delete n[s.field];
-    history.replaceState(n, ''); render(n);
+    swapState(n); render(n);
   };
   const row = (p, i, star = true) => h('div', { class: 'item' }, h('button', { class: 'main', onclick: () => pick(p) }, icon(i), h('span', { class: 'grow' }, h('b', {}, p.name), p.sub || p.kind ? h('span', { class: 'dim small' }, [p.kind && !['address', 'street', 'corner', 'neighborhood'].includes(p.kind) && p.kind[0].toUpperCase() + p.kind.slice(1), p.sub].filter(Boolean).join(' · ')) : null),
     me && !p.here && h('span', { class: 'dim small' }, miles(metres(me, p)))), star && !s.save && !p.here && starBtn(p, () => input.value.trim().length > 1 ? run() : idle()));
@@ -425,7 +448,7 @@ function plan(s) {
   const when = () => !s.time ? 'Leave now' : `${s.by === 'arr' ? 'Arrive by' : 'Leave at'} ${new Date(s.time * 1000).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', ...tz })}`;
   const paint = () => {
     if (!res) return;
-    const open = (j, i) => go({ name: 'trip', j, from: s.from, to: s.to });
+    const open = j => go({ name: 'trip', trip: keepTrip(j), from: s.from, to: s.to, time: s.time, by: s.by });
     const soonest = Math.min(...res.options.map(j => j.arr));
     const vs = (j, t, i) => { const d = j && mins(j.arr - soonest); return h(j ? 'button' : 'div', { onclick: j && (() => open(j)) }, h('span', { class: 'dim small' }, icon(i), t), h('b', {}, !j ? 'No route' : !res.options.length ? long(j.arr - j.leave) : j.arr - soonest < 60 ? 'Same time' : `${long(d * 60)} later`)); };
     const first = j => {
@@ -449,7 +472,7 @@ function plan(s) {
       const from = s.from || await locate(true), to = s.to || await locate(true);
       if (sig.aborted) return;
       if (!from || !to) return list.replaceChildren(h('p', {}, 'Choose where to start.'), h('button', { class: 'chip', onclick: () => edit(from ? 'to' : 'from') }, icon('search'), 'Search'));
-      const r = await api(`/api/plan?from=${from.lat},${from.lon}&to=${to.lat},${to.lon}&time=${s.time || 0}&by=${s.by || 'dep'}&maxbike=${pref.maxbike}&pace=${pref.pace}&fold=${pref.fold}&without=${pref.without.join(',')}`, { signal: sig });
+      const r = await findPlans({ ...s, from, to }, sig);
       if (sig.aborted) return;
       res = r; paint(); if (!quiet && r.options[0]) draw(r.options[0]);
     } catch (e) { if (e.name !== 'AbortError' && !quiet) list.replaceChildren(h('p', {}, e.message), h('button', { class: 'chip', onclick: () => load() }, 'Try again')); }
@@ -481,8 +504,28 @@ function nyTime(v) {
 }
 
 function trip(s) {
+  const kept = store.get('trips', []).find(x => x.id === s.trip);
+  if (kept) return showTrip(s, kept.j);
+  // from a link: find the same rides again, or offer what there is now
+  snap(1); draw(null); let gone = false;
+  show(h('div', { class: 'row' }, backBtn(), h('h1', {}, s.to?.name || 'Your trip')), skeleton(3, 'Finding this trip'));
+  const [leave, ...rides] = s.trip.split('~'), q = { name: 'plan', from: s.from, to: s.to, time: s.time, by: s.by };
+  (async () => {
+    const soon = +leave > now() + 120, r = await findPlans({ ...s, time: s.time || (soon ? +leave - 60 : 0), by: s.time ? s.by : 'dep' });
+    if (gone) return;
+    const j = r && (rides.length ? [...r.options, r.transit].find(j => j && j.legs.filter(l => l.m === 'ride').map(l => l.trip).join('~') === rides.join('~')) : r.bike);
+    if (j) { const n = { ...s, trip: keepTrip(j) }; swapState(n); render(n); } else { swapState(q); render(q); if (r) toast('That trip is no longer offered. Here is what is.'); }
+  })().catch(e => { if (!gone) { swapState(q); render(q); } });
+  return { leave() { gone = true; } };
+}
+async function findPlans(s, signal) {
+  const from = s.from || await locate(true), to = s.to || await locate(true);
+  if (signal?.aborted || !from || !to) return null;
+  return api(`/api/plan?from=${from.lat},${from.lon}&to=${to.lat},${to.lon}&time=${s.time || 0}&by=${s.by || 'dep'}&maxbike=${pref.maxbike}&pace=${pref.pace}&fold=${FOLD}&without=${pref.without.join(',')}`, { signal });
+}
+function showTrip(s, j) {
   snap(1);
-  const j = s.j, legs = structuredClone(j.legs), rides = legs.filter(l => l.m === 'ride'); let going = !!s.going, st = [], lock = null, vehicle = null;
+  const legs = structuredClone(j.legs), rides = legs.filter(l => l.m === 'ride'); let going = !!s.going, st = [], lock = null, vehicle = null;
   draw(j);
   const gaps = legs.map((l, i) => i ? l.st - legs[i - 1].en : 0), firstRide = legs.findIndex(l => l.m === 'ride');
   // shift the walking and riding around live train times
@@ -495,7 +538,7 @@ function trip(s) {
     const c = rides.find(l => l.state === 'cancelled'); if (c) return `The ${c.route} at ${clock(c.st)} was cancelled.`;
     for (let i = 1; i < legs.length; i++) if (legs[i].m === 'ride' && legs[i].st > now() && legs[i - 1].en > legs[i].st - 15) return `You may miss the ${legs[i].route} at ${clock(legs[i].st)}.`;
   };
-  const replan = () => { const n = { name: 'plan', to: s.to, from: going ? undefined : s.from }; history.replaceState(n, ''); render(n); };
+  const replan = () => { const n = { name: 'plan', to: s.to, from: going ? undefined : s.from }; swapState(n); render(n); };
   const current = () => { const t = now(); const i = legs.findIndex(l => l.en > t); return i < 0 ? legs.length : i; };
   // seconds left on a leg from where the rider is now, when that is known
   const left = l => {
@@ -511,9 +554,9 @@ function trip(s) {
       const n = legs[i + 1];
       return [h('b', {}, `${l.m === 'bike' ? 'Ride' : 'Walk'} to ${n?.m === 'ride' ? n.from : s.to?.name && !s.to.here ? s.to.name : 'your destination'}`), h('div', { class: 'dim small' }, [`${mins(l.en - l.st) || 1} min`, miles(l.len || 0), l.m === 'bike' && l.up > 8 && `${Math.round(l.up * 3.28 / 10) * 10} ft climb`, l.m === 'bike' && l.lane >= .3 && `${Math.round(l.lane * 100)}% bike lanes`].filter(Boolean).join(' · ')), l.via && h('div', { class: 'dim small' }, l.via.split(', ').join(' → '))];
     }
-    const late = mins(Math.abs(l.delay || 0)), n = (l.stops?.length || 0) + 1, then = (l.next || []).filter(n => n.t > l.st + 20).slice(0, 2);
-    return [h('b', { class: 'stop' }, l.from), h('div', { class: 'row' }, badge(l), h('span', { class: 'head' }, l.head, l.by && h('small', {}, l.by)),
-      l.state === 'cancelled' ? h('b', { class: 'small', style: 'color:var(--warn)' }, 'Cancelled') : l.live ? h('span', { class: `small ${late > 3 && l.delay > 0 ? 'late' : 'live'}` }, late < 1 ? 'On time' : l.delay > 0 ? `${late} min late` : `${late} min early`) : h('span', { class: 'dim small' }, 'Scheduled')),
+    const n = (l.stops?.length || 0) + 1, then = (l.next || []).filter(n => n.t > l.st + 20).slice(0, 2);
+    return [h('b', { class: 'stop' }, l.from), h('button', { class: 'row ride', onclick: () => openRun(l.trip, l.froms, l.st) }, badge(l), h('span', { class: 'head' }, l.head, l.by && h('small', {}, l.by)),
+      punctual(l), icon('next')),
       h('button', { class: 'also', onclick: () => go({ name: 'upcoming', leg: { route: l.route, kind: l.kind, from: l.from, to: l.to, froms: l.froms, tos: l.tos, st: l.st, walk: legs[i - 1] ? legs[i - 1].en - legs[i - 1].st : 0 } }) }, then.length ? h('span', { class: 'dim' }, 'Or ', then.map((n, i) => [i ? ', ' : '', h('span', { class: n.live && 'live' }, `${n.route === l.route ? '' : n.route + ' '}${clock(n.t).replace(/ [AP]M/, '')}`)])) : null, h('b', {}, 'All departures'), icon('next')),
       l.alerts?.length ? h('details', { class: 'alert', 'data-k': 'a' + i }, h('summary', {}, l.alerts.length > 1 ? `${l.alerts.length} service alerts` : 'Service alert'), l.alerts.map(x => h('p', {}, x))) : null,
       l.stops?.length ? h('details', { 'data-k': i }, h('summary', {}, `${n} stops, ${mins(l.en - l.st)} min`), l.stops.map(x => h('p', {}, x))) : h('div', { class: 'dim small', style: 'margin:6px 0' }, `1 stop, ${mins(l.en - l.st)} min`),
@@ -527,7 +570,7 @@ function trip(s) {
       if (!l) top = h('h1', {}, 'You should be there');
       else if (l.m === 'ride' && l.st <= now()) top = big(`Get off at ${l.to}`, until(l.en), '', h('span', { class: 'dim' }, clock(l.en)));
       else if (nx) {
-        const spare = nx.st - now() - legs.slice(cur, k).reduce((a, x, i) => a + (i ? x.en - x.st : left(x)), 0) - (legs[k - 1]?.m === 'bike' ? pref.fold : 0);
+        const spare = nx.st - now() - legs.slice(cur, k).reduce((a, x, i) => a + (i ? x.en - x.st : left(x)), 0) - (legs[k - 1]?.m === 'bike' ? FOLD : 0);
         top = big(`${nx.route} at ${nx.from}`, until(nx.st), nx.live && 'live', spare > 90 ? h('span', { class: 'dim' }, `${mins(spare)} min to spare`) : spare > -30 ? h('b', { class: 'late' }, 'Tight. Go straight there') : h('b', { class: 'late' }, 'You may miss it'));
       } else top = big('Arrive in', until(end), '', h('span', { class: 'dim' }, clock(end)));
     } else { const t = legs[0].st - now(); top = [h('h1', {}, long(end - legs[0].st)), h('div', { class: 'dim' }, `${t < 60 ? 'Leave now' : t < 3600 ? `Leave in ${until(legs[0].st)}` : `Leave at ${clock(legs[0].st)}`} · arrive ${clock(end).replace(/ [AP]M/, '')}`)]; }
@@ -541,13 +584,68 @@ function trip(s) {
     if (!rides.length) return;
     try { st = (await api('/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rides.map(l => ({ trip: l.trip, froms: l.froms, tos: l.tos }))) })).rides; settle(); paint(); bus(); } catch { /* keep the last times */ }
   };
-  const bus = () => { vehicle?.remove(); vehicle = null; const i = st.findIndex((x, i) => x?.at && rides[i].en > now()); if (i >= 0 && map) vehicle = new maplibregl.Marker({ element: h('div', { class: 'veh', style: `color:${hue(rides[i])}` }, rides[i].route) }).setLngLat([st[i].at.lon, st[i].at.lat]).addTo(map); };
+  const bus = () => { vehicle?.remove(); vehicle = null; const i = st.findIndex((x, i) => x?.at && rides[i].en > now()); if (i >= 0 && map) vehicle = new maplibregl.Marker({ element: h('div', { class: 'veh', style: `background:${hue(rides[i])};color:${onHue(hue(rides[i]))}` }, rides[i].route) }).setLngLat([st[i].at.lon, st[i].at.lat]).addTo(map); };
   const begin = async () => { following = true; snap(1); const p = await locate(true); if (p) map?.easeTo({ center: [p.lon, p.lat], zoom: 15, offset: mid() }); try { lock = await navigator.wakeLock?.request('screen'); } catch { /* low battery */ } };
   const stop = () => { following = false; lock?.release?.(); lock = null; draw(j); };
   const seen = () => { if (!document.hidden) { load(); if (going) begin(); } };
   document.addEventListener('visibilitychange', seen);
   paint(); load(); if (going) begin(); every(20, load); every(5, paint);
   return { leave: () => { document.removeEventListener('visibilitychange', seen); vehicle?.remove(); lock?.release?.(); } };
+}
+
+const punctual = l => {
+  const late = mins(Math.abs(l.delay || 0));
+  return l.state === 'cancelled' ? h('b', { class: 'small late' }, 'Cancelled') : l.live || l.state === 'live' ? h('span', { class: `small ${late > 3 && l.delay > 0 ? 'late' : 'live'}` }, late < 1 ? 'On time' : l.delay > 0 ? `${late} min late` : `${late} min early`) : h('span', { class: 'dim small' }, 'Scheduled');
+};
+
+// one bus, train or boat: where it is and all its stops
+const openRun = (trip, at, t) => go({ name: 'run', trip, at, t });
+function run(s) {
+  snap(1); draw(null);
+  const body = h('div', {}, skeleton(4, 'Finding it')), top = h('div', { class: 'grow' }, h('h1', {}, '\u00a0')); let x = null, mark = null, fitted = false, gone = false, earlier = false;
+  const thing = () => ({ bus: 'bus', ferry: 'boat' })[x.kind] || 'train';
+  const map1 = () => {
+    if (!map) return;
+    mark?.remove(); mark = null;
+    drawn = [{ type: 'Feature', properties: { m: 'ride', c: hue(x) }, geometry: { type: 'LineString', coordinates: lonlat(x.g) } }];
+    const xs = x.stops.map(p => p.lon), half = (Math.min(...xs) + Math.max(...xs)) / 2;
+    changes = x.stops.map((p, i) => { const big = i === x.here || i === 0 || i === x.stops.length - 1; return { type: 'Feature', properties: { id: p.id, name: big ? p.name : '', big, east: p.lon > half }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } }; });
+    map.getSource('trip')?.setData(fc(drawn)); map.getSource('changes')?.setData(fc(changes)); others();
+    if (x.at) mark = new maplibregl.Marker({ element: h('div', { class: `veh ${x.guess ? 'guess' : ''}`, style: `background:${hue(x)};color:${onHue(hue(x))}` }, icon({ bus: 'bus', ferry: 'ferry' }[x.kind] || 'train'), x.route.length < 9 ? x.route : '') }).setLngLat([x.at.lon, x.at.lat]).addTo(map);
+    if (fitted) return;
+    fitted = true;
+    // the stretch between it and the rider's stop, else the whole line
+    const h1 = x.stops[x.here], pts = x.at && h1 && x.next <= x.here ? [[x.at.lon, x.at.lat], [h1.lon, h1.lat], ...x.stops.slice(x.next, x.here).map(p => [p.lon, p.lat])] : lonlat(x.g), b = new maplibregl.LngLatBounds(pts[0], pts[0]);
+    pts.forEach(p => b.extend(p)); map.fitBounds(b, { padding: pad(), maxZoom: 15.5, duration: 500 });
+  };
+  const paint = () => {
+    if (!x) return;
+    const n = x.next, stops = x.stops, mine = stops[x.here], live = x.state === 'live', nx = stops[n];
+    const where = x.state === 'gone' ? `This ${thing()} has finished, or is no longer tracked.` : x.state === 'cancelled' ? `This ${thing()} was cancelled.`
+      : !nx ? `This ${thing()} has reached its last stop.` : n === 0 ? `Leaves ${nx.name} ${nx.t - now() < 3600 ? `in ${until(nx.t)}`.replace('in now', 'now') : `at ${clock(nx.t)}`}` : `${live ? 'Next stop' : 'Should be near'}: ${nx.name}${live ? `, ${until(nx.t)}` : ''}`;
+    const away = x.here - n, near1 = live && mine && n > 0 && away >= 0 && x.state !== 'gone' ? (away === 0 ? `Yours is the next stop` : `${away} ${away === 1 ? 'stop' : 'stops'} before yours`) : null;
+    top.replaceChildren(h('div', { class: 'row' }, badge(x), h('h1', { class: 'grow' }, x.head)), h('div', { class: 'row small', style: 'margin-top:4px' }, x.by && h('span', { class: 'dim' }, x.by), x.state !== 'gone' && x.state !== 'cancelled' && punctual(x)));
+    const later = (x.later || []).filter(t => t.t > now() - 20);
+    const row = (p, i) => h('button', { class: `call ${i < n ? 'past' : ''} ${i === x.here ? 'mine' : ''} ${i === n && live ? 'next1' : ''}`, onclick: () => openStation(p.id) }, h('time', {}, p.t && !p.skip ? clock(p.t).replace(/ [AP]M/, '') : ''), h('span', { class: 'rail', style: `--c:${hue(x)}` }),
+      h('span', { class: 'grow' }, p.name, i === x.here && h('small', {}, 'Your stop'), p.skip && h('small', { class: 'late' }, 'Not stopping here')), i >= n && !p.skip && p.t && p.t - now() < 3600 ? h('span', { class: live ? 'live small' : 'dim small' }, until(p.t)) : null);
+    // stops already made are folded away, except the rider's own
+    const hide = earlier || x.here >= 0 && x.here < n || x.state === 'gone' ? 0 : Math.max(0, n - 1);
+    body.replaceChildren(...[
+      h('div', { class: 'where1' }, h('b', { class: ['gone', 'cancelled'].includes(x.state) && 'late' }, where), near1 && h('div', {}, near1), x.at && h('div', { class: 'dim small' }, x.guess ? 'Position on the map is estimated from its times' : `Position from ${Math.max(0, Math.round((now() - x.at.at) / 5) * 5)} seconds ago`), !live && !x.at && n > 0 && nx && h('div', { class: 'dim small' }, 'No live tracking, so this is from the timetable')),
+      later.length > 1 && [h('div', { class: 'dim small', style: 'margin-top:12px' }, `From ${mine.name}`), h('div', { class: 'chips', style: 'margin-top:4px' }, later.map(t => h('button', { class: `chip ${t.trip === s.trip ? 'on' : ''}`, 'aria-pressed': String(t.trip === s.trip), onclick: () => { if (t.trip === s.trip) return; const m = { ...s, trip: t.trip, t: t.t }; swapState(m); render(m); } }, until(t.t))))],
+      h('h2', {}, 'Stops'), hide > 0 && h('button', { class: 'chip', style: 'margin:4px 0 8px', onclick: () => { earlier = true; paint(); } }, `${hide} earlier ${hide === 1 ? 'stop' : 'stops'}`),
+      h('div', { class: 'calls' }, stops.map((p, i) => i < hide ? null : row(p, i))),
+      x.alerts?.length ? [h('h2', {}, 'Service alerts'), ...[...new Set(x.alerts)].map(a => h('p', { class: 'small' }, a))] : null].flat(3).filter(Boolean));
+  };
+  const load = async () => {
+    try { const r = (await api(`/api/run?trip=${encodeURIComponent(s.trip)}&at=${encodeURIComponent(s.at || '')}&time=${s.t || 0}`)).run; if (gone) return; x = r; paint(); map1(); } catch (e) {
+      if (gone) return;
+      if (x && /ended/.test(e.message)) { x.state = 'gone'; x.at = null; paint(); map1(); } else if (!x) body.replaceChildren(h('p', {}, e.message), h('button', { class: 'chip', onclick: load }, 'Try again'));
+    }
+  };
+  show(h('div', { class: 'row stick' }, backBtn(), top), body);
+  load(); every(15, load); every(5, paint);
+  return { leave() { gone = true; mark?.remove(); draw(null); } };
 }
 
 // every coming train or bus that makes one ride of a trip
@@ -558,8 +656,8 @@ function upcoming(s) {
     if (!list) return;
     const n = list.filter(x => x.t > now() - 20);
     body.replaceChildren(...n.length ? n.map(x => { const mine = Math.abs(x.t - l.st) < 45, t = x.t - now();
-      return h('div', { class: `board next ${mine ? 'mine' : ''}` }, h('div', { class: 'dep' }, badge({ ...x, kind: l.kind }), h('span', { class: 'head' }, x.head, h('small', {}, mine ? h('b', {}, 'In your trip · ') : null, `Arrives ${clock(x.arr)}`)),
-        h('span', { class: 'when' }, h('b', { class: x.live && 'live' }, until(x.t).replace(/ [AP]M$/, '')), h('small', {}, t < 3600 ? clock(x.t) : x.live ? '' : 'Scheduled')))); }) : [h('p', { class: 'dim' }, 'Nothing more is scheduled for now.')]);
+      return h('button', { class: `board next ${mine ? 'mine' : ''}`, onclick: () => openRun(x.trip, l.froms, x.t) }, h('div', { class: 'row' }, h('div', { class: 'dep grow' }, badge({ ...x, kind: l.kind }), h('span', { class: 'head' }, x.head, h('small', {}, mine ? h('b', {}, 'In your trip · ') : null, `Arrives ${clock(x.arr)}`)),
+        h('span', { class: 'when' }, h('b', { class: x.live && 'live' }, until(x.t).replace(/ [AP]M$/, '')), h('small', {}, t < 3600 ? clock(x.t) : x.live ? '' : 'Scheduled'))), icon('next'))); }) : [h('p', { class: 'dim' }, 'Nothing more is scheduled for now.')]);
   };
   const load = async () => { try { list = (await api(`/api/next?from=${encodeURIComponent(l.froms)}&to=${encodeURIComponent(l.tos)}&time=${l.st}`)).next || []; paint(); } catch (e) { if (!list) body.replaceChildren(h('p', {}, e.message)); } };
   show(h('div', { class: 'row stick' }, backBtn(), h('div', { class: 'grow' }, h('h1', {}, l.from), h('div', { class: 'dim' }, `To ${l.to}`))), body);
@@ -571,12 +669,12 @@ function station(s) {
   snap(1); draw(null); pick(near.find(x => x.id === s.id));
   const body = h('div', {}, skeleton(3, 'Loading departures')), away = h('div', { class: 'dim small' }), save = h('span'); let b = null, gone = false;
   const title = h('h1', {}, near.find(x => x.id === s.id)?.name || 'Stop');
-  const reach = () => me ? rideMins(metres(me, b)) * 60 + pref.fold : 0;
+  const reach = () => me ? rideMins(metres(me, b)) * 60 + FOLD : 0;
   const paint = () => {
     if (!b) return;
     const f = fresh(b), more = l => { const t = l.times.slice(3, 7); return t.length ? `Then ${t.map(x => clock(x.t).replace(/ [AP]M/, '')).join(', ')}` : null; };
     away.textContent = me ? `${rideMins(metres(me, b))} min ride away` : '';
-    body.replaceChildren(...f.lines.length ? f.lines.map(l => h('div', { class: 'board' }, lineRow(l, reach(), more(l)))) : [h('p', { class: 'dim' }, 'No departures in the next two hours.')],
+    body.replaceChildren(...f.lines.length ? f.lines.map(l => h('button', { class: 'board', onclick: () => { const x = l.times.find(x => x.t - now() > reach()) || l.times[0]; openRun(x.trip, s.id, x.t); } }, h('div', { class: 'row' }, lineRow(l, reach(), more(l)), icon('next')))) : [h('p', { class: 'dim' }, 'No departures in the next two hours.')],
       ...(b.alerts?.length ? [h('h2', {}, 'Service alerts'), ...[...new Set(b.alerts)].map(a => h('p', { class: 'small' }, a))] : []));
   };
   const load = async () => { try { const first = !b; b = (await api('/api/station?id=' + encodeURIComponent(s.id))).station; title.textContent = b.name; if (first && gone) return; if (first && !picked.length) pick(b); const star = () => save.replaceChildren(starBtn({ name: b.name, lat: b.lat, lon: b.lon }, star)); star(); paint(); if (first) map?.easeTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 14.5), offset: mid() }); } catch (e) { if (!b) body.replaceChildren(h('p', {}, e.message)); } };
@@ -586,7 +684,6 @@ function station(s) {
 }
 
 startMap(); snap(1);
-if (!history.state) history.replaceState({ name: 'home' }, '');
-render(history.state);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && history.state?.name === 'home') render(history.state); });
+render(screen());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && screen().name === 'home') render(screen()); });
 if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker?.register('/sw.js').catch(() => {});

@@ -44,6 +44,7 @@ type Next struct {
 	Live  bool   `json:"live,omitempty"`
 	Head  string `json:"head,omitempty"`
 	Arr   int64  `json:"arr,omitempty"`
+	Trip  string `json:"trip,omitempty"`
 }
 
 type Journey struct {
@@ -296,7 +297,8 @@ func (w *World) direct(from, to, after int32, n int) []Next {
 					break
 				}
 				d := p.Dep(t, int(x.Pos))
-				out = append(out, Next{tt.Base + int64(d), r.Name, r.Color, x.Pat >= int32(len(tt.Pats)), w.trip(x.Pat, t).head, tt.Base + int64(p.Arr(t, off))})
+				i := w.trip(x.Pat, t)
+				out = append(out, Next{tt.Base + int64(d), r.Name, r.Color, i.live, i.head, tt.Base + int64(p.Arr(t, off)), tt.Date + "/" + i.key})
 				sec = d + 1
 			}
 		})
