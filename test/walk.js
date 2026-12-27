@@ -4,7 +4,7 @@ const {chromium,devices}=require('playwright');const [,,O,U='http://localhost:80
 const open=async(state,wait,name,{full,scroll,before,store}={})=>{const p=await c.newPage();p.on('pageerror',e=>console.log(name,'ERROR',e.message));try{
 if(store)await p.addInitScript(s=>{for(const k in s)localStorage.setItem(k,JSON.stringify(s[k]))},store);
 await p.goto(U);await p.evaluate(s=>history.replaceState(s,''),state);await p.reload();if(wait)await p.waitForSelector(wait,{timeout:45000});await p.waitForTimeout(2200);if(before)await before(p);if(full){await p.click('#grip');await p.waitForTimeout(500)}if(scroll)await p.evaluate(y=>document.querySelector('#view').scrollTop=y,scroll);await p.waitForTimeout(700);await p.screenshot({path:`${O}/${name}.png`})}catch(e){console.log(name,e.message.split('\n')[0]);await p.screenshot({path:`${O}/${name}.png`})}await p.close()};
-const F={name:'Fort Lee',sub:'NJ',kind:'town',lat:40.85093,lon:-73.97014},M={name:'Montclair State University',lat:40.8625,lon:-74.198},H={name:'Hoboken Terminal',lat:40.7349,lon:-74.0279};
+const F={name:'Montclair',sub:'NJ',kind:'town',lat:40.8259,lon:-74.209},M={name:'Montclair State University',lat:40.8625,lon:-74.198},H={name:'Hoboken Terminal',lat:40.7349,lon:-74.0279};
 const st={saved:{home:{name:'Home',sub:'350 5th Avenue',lat:40.7484,lon:-73.9857}},recent:[F,H]};
 await Promise.all([open({name:'home'},'.board','1-home',{store:st}),open({name:'home'},'.board','2-home-full',{store:st,full:1})]);
 await Promise.all([open({name:'search',field:'to'},'input.q','3-search-idle',{store:st}),open({name:'search',field:'to'},'input.q','4-search-results',{store:st,before:async p=>{await p.fill('input.q','bedford');await p.waitForTimeout(900)}})]);
