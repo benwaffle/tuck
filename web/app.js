@@ -39,7 +39,7 @@ const miles = m => m < 160 ? `${Math.round(m * 3.28 / 50) * 50 || 50} ft` : `${(
 const HUE = { subway: '#4b5563', path: '#d93a30', rail: '#0f5fa6', lightrail: '#0d7d6c', ferry: '#0b6f8a', bus: '#1c4fa0' };
 const hue = l => { const c = (l.color || '').toLowerCase(); return /^[0-9a-f]{6}$/.test(c) && !['000000', 'ffffff'].includes(c) ? '#' + c : HUE[l.kind] || '#4b5563'; };
 const onHue = c => { const n = parseInt(c.slice(1), 16); return ((n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? '#15181b' : '#fff'; };
-const badge = l => h('span', { class: `badge ${l.kind}`, style: `background:${hue(l)};color:${onHue(hue(l))}` }, l.route);
+const badge = l => h('span', { class: `badge ${l.kind} ${l.kind === 'subway' && l.route.length < 3 ? 'round' : ''}`, style: `background:${hue(l)};color:${onHue(hue(l))}` }, l.route);
 
 function toast(t) { $('toast').textContent = t; $('toast').className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').className = '', 3500); }
 
