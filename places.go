@@ -445,3 +445,67 @@ func kindName(k string) string {
 	}
 	return strings.ReplaceAll(k, "_", " ")
 }
+
+// Near names the address closest to a point.
+func (p *Places) Near(la, lo float32) (Found, bool) {
+	best, out := 60.0, Found{}
+	for i := range p.streets {
+		s := &p.streets[i]
+		for j := range s.h {
+			h := &s.h[j]
+			if d := h.la - la; d > .0006 || d < -.0006 {
+				continue
+			}
+			if d := metres(la, lo, h.la, h.lo); d < best {
+				n := h.numbered
+				if n == "" {
+					n = strconv.Itoa(int(h.n))
+				}
+				best, out = d, Found{n + " " + s.name, s.area, "address", la, lo}
+			}
+		}
+	}
+	return out, best < 60
+}
+
+var keepCaps = map[string]bool{"NJ": true, "NY": true, "NYC": true, "JFK": true, "LGA": true, "EWR": true, "MTA": true, "LIRR": true, "PATH": true, "SBS": true, "UN": true, "CUNY": true, "SUNY": true,
+	"II": true, "III": true, "IV": true, "NJIT": true, "VA": true, "YMCA": true, "PABT": true, "BMCC": true, "NYU": true, "IKEA": true, "HBLR": true, "NW": true, "NE": true, "SW": true, "SE": true, "US": true, "PS": true, "IS": true}
+
+// calm rewrites names given all in capitals: "42ND ST/8TH AV via MAIN ST" -> "42nd St/8th Av via Main St".
+func calm(s string) string {
+	if t := strings.ReplaceAll(strings.ReplaceAll(s, " via ", " "), " to ", " "); t != strings.ToUpper(t) || t == strings.ToLower(t) {
+		return s
+	}
+	r := []rune(s)
+	for i := 0; i < len(r); {
+		if !unicode.IsLetter(r[i]) && !unicode.IsDigit(r[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(r) && (unicode.IsLetter(r[j]) || unicode.IsDigit(r[j]) || r[j] == '\'') {
+			j++
+		}
+		w := string(r[i:j])
+		coded := unicode.IsLetter(r[i]) && strings.ContainsAny(w, "0123456789") // M14A
+		if !keepCaps[w] && !coded {
+			k := i
+			if unicode.IsLetter(r[i]) {
+				k++
+			}
+			for ; k < j; k++ {
+				r[k] = unicode.ToLower(r[k])
+			}
+		}
+		i = j
+	}
+	return string(r)
+}
+
+// headsign drops a route number repeated at the front: "158 FORT LEE" on the 158 is "Fort Lee".
+func headsign(h, route string) string {
+	if t := strings.TrimPrefix(h, route+" "); t != "" && route != "" {
+		h = t
+	}
+	return calm(h)
+}

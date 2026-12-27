@@ -250,3 +250,14 @@ func TestMidnight(t *testing.T) {
 		t.Error(v)
 	}
 }
+
+func TestCalm(t *testing.T) {
+	for in, want := range map[string]string{"42ND ST/8TH AV via MAIN ST": "42nd St/8th Av via Main St", "14 St-Union Sq": "14 St-Union Sq", "M14A NYU HOSPITAL": "M14A NYU Hospital", "O'NEILL PL": "O'neill Pl", "207": "207"} {
+		if got := calm(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+	if got := headsign("158 FORT LEE MED WEST", "158"); got != "Fort Lee Med West" {
+		t.Error(got)
+	}
+}

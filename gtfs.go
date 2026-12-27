@@ -445,7 +445,7 @@ func LoadTimetable(dir string, date time.Time, logf func(string, ...any)) (*Time
 				p = v[1]
 			}
 			i := int32(len(tt.Stops))
-			tt.Stops = append(tt.Stops, Stop{Feed: uint8(fi), ID: strings.Clone(v[0]), Name: strings.Clone(v[1]), Lat: float32(la), Lon: float32(lo), Node: -1, Station: -1})
+			tt.Stops = append(tt.Stops, Stop{Feed: uint8(fi), ID: strings.Clone(v[0]), Name: calm(strings.Clone(v[1])), Lat: float32(la), Lon: float32(lo), Node: -1, Station: -1})
 			tt.StopID[k], local[tt.Stops[i].ID] = i, i
 			sk := fd.NS + ":" + p
 			s, ok := stationAt[sk]
@@ -550,7 +550,7 @@ func LoadTimetable(dir string, date time.Time, logf func(string, ...any)) (*Time
 					st[i], fl[i], tm = e.stop, e.fl, append(tm, a, d)
 				}
 				g := int32(len(tt.Trips))
-				tt.Trips = append(tt.Trips, Trip{ID: id, Key: t.key, Head: t.head, Route: t.route, Shape: t.shape, Off: off, Pat: -1})
+				tt.Trips = append(tt.Trips, Trip{ID: id, Key: t.key, Head: headsign(t.head, tt.Routes[t.route].Name), Route: t.route, Shape: t.shape, Off: off, Pat: -1})
 				tt.ByID[tripKey(fd.NS, off, t.key)] = g
 				b.add(t.route, st, fl, tm, g)
 				n++

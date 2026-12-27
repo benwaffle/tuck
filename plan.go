@@ -41,6 +41,8 @@ type Next struct {
 	Route string `json:"route"`
 	Color string `json:"color,omitempty"`
 	Live  bool   `json:"live,omitempty"`
+	Head  string `json:"head,omitempty"`
+	Arr   int64  `json:"arr,omitempty"`
 }
 
 type Journey struct {
@@ -275,14 +277,14 @@ func (w *World) direct(from, to, after int32, n int) []Next {
 			if p.Flags[x.Pos]&1 == 0 {
 				return
 			}
-			ok := false
+			off := -1
 			for j := int(x.Pos) + 1; j < len(p.Stops); j++ {
 				if tt.Stops[p.Stops[j]].Station == ts && p.Flags[j]&2 != 0 {
-					ok = true
+					off = j
 					break
 				}
 			}
-			if !ok {
+			if off < 0 {
 				return
 			}
 			r := &tt.Routes[p.Route]
@@ -293,7 +295,7 @@ func (w *World) direct(from, to, after int32, n int) []Next {
 					break
 				}
 				d := p.Dep(t, int(x.Pos))
-				out = append(out, Next{tt.Base + int64(d), r.Name, r.Color, x.Pat >= int32(len(tt.Pats))})
+				out = append(out, Next{tt.Base + int64(d), r.Name, r.Color, x.Pat >= int32(len(tt.Pats)), w.trip(x.Pat, t).head, tt.Base + int64(p.Arr(t, off))})
 				sec = d + 1
 			}
 		})

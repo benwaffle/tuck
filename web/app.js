@@ -12,11 +12,11 @@ const h = (tag, a = {}, ...kids) => {
   return e;
 };
 const paths = { // Lucide
-  search: 'M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0', back: 'M15 18l-6-6 6-6', close: 'M18 6 6 18M6 6l12 12', swap: 'M7 4v16M3 16l4 4 4-4M17 20V4M21 8l-4-4-4 4',
+  search: 'M21 21l-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0', back: 'M15 18l-6-6 6-6', next: 'M9 18l6-6-6-6', close: 'M18 6 6 18M6 6l12 12', swap: 'M7 4v16M3 16l4 4 4-4M17 20V4M21 8l-4-4-4 4',
   locate: 'M2 12h3M19 12h3M12 2v3M12 19v3M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0', clock: 'M12 6v6l4 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0', sliders: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4',
   bike: 'M22 17.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M9 17.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 5a1 1 0 1 1-2 0 1 1 0 0 1 2 0M12 17.5V14l-3-3 4-3 2 3h2',
   walk: 'M13 4.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M8 21l3-7-2-2 1-5 3 1 2 3 3 1M13 21l-2-7M10 7l-3 2-1 3', train: 'M8 3h8a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4M4 11h16M12 3v8M8 21l-2-3M18 18l2 3M8 14h.01M16 14h.01',
-  home: 'M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 21v-8h6v8', star: 'M12 2l3 7 7 .6-5.300 4.700 1.600 7L12 17.500 5.700 21.300l1.600-7L2 9.600 9 9z', pin: 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  home: 'M3 10l9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM9 21v-8h6v8', star: 'M12 2.500l2.900 6.100 6.600.900-4.800 4.600 1.200 6.600L12 17.500l-5.900 3.200 1.200-6.600L2.500 9.500l6.600-.900z', plus: 'M12 5v14M5 12h14', edit: 'M12 20h9M16.500 3.500a2.100 2.100 0 0 1 3 3L7 19l-4 1 1-4z', ferry: 'M12 3v5M5 13V8h14v5M3 13l9-3 9 3-2 6H5zM2 21c2 0 2-1 5-1s3 1 5 1 2-1 5-1 3 1 5 1', bus: 'M6 3h12a2 2 0 0 1 2 2v12H4V5a2 2 0 0 1 2-2M4 11h16M7 17v3M17 17v3M8 14h.01M16 14h.01', pin: 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   work: 'M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2', nav: 'M3 11l19-9-9 19-2-8z',
 };
 const icon = n => {
@@ -33,6 +33,8 @@ const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: 'numeric', 
 const mins = s => Math.max(0, Math.round(s / 60));
 const long = s => { const m = mins(s); return m < 60 ? `${m} min` : `${m / 60 | 0} h ${m % 60} min`; };
 const until = t => { const m = Math.floor((t - now()) / 60); return m < 1 ? 'now' : m < 60 ? `${m} min` : clock(t); };
+const rideMins = m => Math.max(1, Math.round(m * 1.3 / 4.3 / 60)); // streets are about 1.3 times the straight line
+const metres = (a, b) => { const k = Math.cos(a.lat * Math.PI / 180); return Math.hypot(a.lat - b.lat, (a.lon - b.lon) * k) * 111320; };
 const miles = m => m < 160 ? `${Math.round(m * 3.28 / 50) * 50 || 50} ft` : `${(m / 1609).toFixed(1)} mi`;
 const HUE = { subway: '#4b5563', path: '#d93a30', rail: '#0f5fa6', lightrail: '#0d7d6c', ferry: '#0b6f8a', bus: '#1c4fa0' };
 const hue = l => { const c = (l.color || '').toLowerCase(); return /^[0-9a-f]{6}$/.test(c) && !['000000', 'ffffff'].includes(c) ? '#' + c : HUE[l.kind] || '#4b5563'; };
@@ -63,6 +65,7 @@ function startMap() {
     map.touchZoomRotate.disableRotation();
   } catch { map = null; return; } // no WebGL: the lists still work
   map.on('style.load', layers);
+  setTimeout(() => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 5000);
   dark.addEventListener('change', () => map.setStyle(style()));
   map.on('contextmenu', e => drop(e.lngLat));
   let hold; // press and hold
@@ -100,7 +103,12 @@ function showStations(list) {
   stationDots = list.map(s => ({ type: 'Feature', properties: { id: s.id, c: hue(s.lines[0]) }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } }));
   map?.getSource('stations')?.setData(fc(stationDots));
 }
-function drop(p) { navigator.vibrate?.(15); go({ name: 'plan', to: { name: 'Dropped pin', lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) } }); }
+async function drop(p) {
+  navigator.vibrate?.(15);
+  const to = { name: 'Dropped pin', lat: +p.lat.toFixed(5), lon: +p.lng.toFixed(5) };
+  try { const w = await api(`/api/where?at=${to.lat},${to.lon}`); if (w.name) Object.assign(to, { name: w.name, sub: w.sub }); } catch { /* the pin will do */ }
+  go({ name: 'plan', to });
+}
 
 // ---- location
 let watching = null, following = false;
@@ -128,16 +136,40 @@ const stops = () => [8, innerHeight * .45, innerHeight - 190];
 function setSheet(y) { sheetY = y; document.documentElement.style.setProperty('--y', `${y - 8}px`); document.documentElement.style.setProperty('--hid', `${Math.max(0, y - 8)}px`); }
 const snap = n => setSheet(stops()[n]);
 {
-  const g = $('grip'); let s = null;
-  g.onpointerdown = e => { s = { y: e.clientY, at: sheetY, t: Date.now(), last: e.clientY }; g.setPointerCapture(e.pointerId); $('sheet').classList.add('drag'); };
-  g.onpointermove = e => { if (s) { s.last = e.clientY; const [a, , b] = stops(); setSheet(Math.max(a, Math.min(b, s.at + e.clientY - s.y))); } };
-  g.onpointerup = g.onpointercancel = () => {
-    if (!s) return; $('sheet').classList.remove('drag');
-    const d = s.last - s.y, all = stops(); let i = all.reduce((b, v, k) => Math.abs(v - sheetY) < Math.abs(all[b] - sheetY) ? k : b, 0);
-    const from = all.reduce((b, v, k) => Math.abs(v - s.at) < Math.abs(all[b] - s.at) ? k : b, 0);
-    if (Math.abs(d) < 6) i = from === 0 ? 1 : 0; else if (Date.now() - s.t < 300 && i === from) i = Math.max(0, Math.min(2, from + Math.sign(d)));
-    snap(i); s = null;
+  const sheet = $('sheet'), v = $('view'), wide = () => innerWidth >= 800;
+  const nearest = y => stops().reduce((b, a, k, all) => Math.abs(a - y) < Math.abs(all[b] - y) ? k : b, 0);
+  let s = null;
+  const start = (x, y, grip) => { s = { x, y, at: sheetY, t: Date.now(), last: y, on: grip }; };
+  const move = y => { s.last = y; const [a, , b] = stops(); sheet.classList.add('drag'); setSheet(Math.max(a, Math.min(b, s.at + y - s.y))); };
+  const end = () => {
+    if (!s) return;
+    sheet.classList.remove('drag');
+    if (s.on) {
+      const d = s.last - s.y, from = nearest(s.at); let i = nearest(sheetY);
+      if (s.on === 'grip' && Math.abs(d) < 6) i = from === 0 ? 1 : 0;
+      else if (Date.now() - s.t < 300 && i === from && Math.abs(d) > 20) i = Math.max(0, Math.min(2, from + Math.sign(d)));
+      snap(i);
+    }
+    s = null;
   };
+  const g = $('grip');
+  g.onpointerdown = e => { if (!wide()) { start(e.clientX, e.clientY, 'grip'); g.setPointerCapture(e.pointerId); } };
+  g.onpointermove = e => { if (s) move(e.clientY); };
+  g.onpointerup = g.onpointercancel = end;
+  // Pulling the content moves the sheet until it is fully open; after that it scrolls, and pulling down from the top closes it.
+  v.addEventListener('touchstart', e => { if (!wide() && e.touches.length === 1 && !e.target.closest('input')) start(e.touches[0].clientX, e.touches[0].clientY, null); }, { passive: true });
+  v.addEventListener('touchmove', e => {
+    if (!s) return;
+    const { clientX: x, clientY: y } = e.touches[0], dx = x - s.x, dy = y - s.y;
+    if (!s.on) {
+      if (Math.hypot(dx, dy) < 8) return;
+      if (Math.abs(dx) > Math.abs(dy) || nearest(s.at) === 0 && (dy < 0 || v.scrollTop > 0)) { s = null; return; }
+      s.on = 'content'; s.y = y;
+    }
+    if (e.cancelable) e.preventDefault();
+    move(y);
+  }, { passive: false });
+  v.addEventListener('touchend', end); v.addEventListener('touchcancel', end);
   addEventListener('resize', () => { if (!s && document.activeElement?.tagName !== 'INPUT') snap(1); });
 }
 
@@ -163,11 +195,10 @@ function openPrefs() {
 let view = null, timers = [];
 const every = (s, f) => timers.push(setInterval(() => { if (!document.hidden) f(); }, s * 1000));
 const show = (...k) => $('view').replaceChildren(...k.flat(9).filter(x => x != null && x !== false));
-const wait = t => h('div', { class: 'wait' }, t);
 function render(s) {
   view?.leave?.(); timers.forEach(clearInterval); timers = []; following = false;
   $('view').scrollTop = 0;
-  view = ({ home, search, plan, trip, station })[s.name](s) || {};
+  view = ({ home, search, plan, trip, station, upcoming })[s.name](s) || {};
 }
 function go(s) { history.pushState(s, ''); render(s); }
 function swapState(s) { history.replaceState(s, ''); }
@@ -175,34 +206,73 @@ addEventListener('popstate', e => render(e.state || { name: 'home' }));
 const back = () => history.state?.name && history.state.name !== 'home' && history.length > 1 ? history.back() : go({ name: 'home' });
 const backBtn = () => h('button', { class: 'icon', 'aria-label': 'Back', onclick: back, style: 'margin-inline-start:-12px' }, icon('back'));
 
-const saved = () => store.get('saved', {});
+// Places the rider named, in their own order. Older versions kept only home and work.
+const saved = () => store.get('places', null) ?? Object.values(store.get('saved', {}));
+const savedAs = p => p && !p.here && saved().find(x => metres(x, p) < 25);
+const placeIcon = p => ({ home: 'home', work: 'work' })[p.name.toLowerCase()] || 'star';
+function keep(p, name, old) {
+  const l = saved(), at = old ? l.findIndex(x => x.name === old.name) : -1, n = { name, sub: p.sub && p.sub !== name ? p.sub : p.name !== name ? p.name : '', lat: p.lat, lon: p.lon };
+  if (at >= 0) l[at] = n; else l.push(n);
+  store.set('places', l.filter((x, i) => x.name !== name || i === (at >= 0 ? at : l.length - 1)));
+}
+function editPlace(p, done) {
+  const d = $('prefs'), old = savedAs(p), have = saved().map(x => x.name.toLowerCase());
+  const input = h('input', { class: 'q', value: old ? old.name : p.name, maxlength: 40, 'aria-label': 'Name', enterkeyhint: 'done' });
+  const finish = t => { d.close(); toast(t); done?.(); };
+  d.replaceChildren(h('form', { method: 'dialog', onsubmit: e => { e.preventDefault(); const n = input.value.trim(); if (!n) return input.focus(); keep(p, n, old); finish(`Saved ${n}`); } },
+    h('h1', { style: 'margin-bottom:4px' }, old ? 'Edit place' : 'Save place'), h('p', { class: 'dim small', style: 'margin:0 0 14px' }, old ? old.sub : [p.name, p.sub].filter(Boolean).join(', ')), input,
+    h('div', { class: 'chips' }, ['Home', 'Work', 'Gym', 'School'].filter(n => !have.includes(n.toLowerCase())).map(n => h('button', { type: 'button', class: 'chip', onclick: () => { input.value = n; } }, n))),
+    h('button', { class: 'go wide' }, 'Save'),
+    old && h('button', { type: 'button', class: 'chip wide', style: 'justify-content:center;color:var(--warn)', onclick: () => { store.set('places', saved().filter(x => x.name !== old.name)); finish(`Removed ${old.name}`); } }, 'Remove')));
+  d.onclick = e => { if (e.target === d) d.close(); };
+  d.showModal(); input.select();
+}
+const starBtn = (p, done) => { const on = savedAs(p); return h('button', { class: `icon star ${on ? 'on' : ''}`, 'aria-label': on ? `Edit ${on.name}` : `Save ${p.name}`, onclick: () => editPlace(p, done) }, icon('star')); };
 function remember(p) { if (p.here) return; store.set('recent', [p, ...store.get('recent', []).filter(x => x.name !== p.name || x.sub !== p.sub)].slice(0, 12)); }
 
-function lineRow(l) {
-  const [a, ...r] = l.times;
-  return h('div', { class: 'dep' }, badge(l), h('span', { class: 'head' }, l.head), h('span', { class: 'times' }, h('b', { class: a.live && 'live' }, until(a.t)), r.length ? h('span', { class: 'dim small' }, ' ' + r.slice(0, 2).map(x => until(x.t).replace(' min', '')).join(', ')) : null));
+// reach: seconds to ride there and fold. Departures before that are greyed out.
+function times(l, reach = 0) {
+  const t = l.times, i = t.findIndex(x => x.t - now() > reach), at = i < 0 ? 0 : i;
+  const txt = x => until(x.t).replace(/ [AP]M$/, '');
+  return h('span', { class: 'times' }, t.slice(0, at).map(x => h('s', {}, txt(x).replace(' min', ''))), h('b', { class: i >= 0 && t[at].live && 'live' }, txt(t[at])), t.slice(at + 1, 3).map(x => h('span', { class: 'dim small' }, txt(x).replace(' min', ''))));
 }
+const lineRow = (l, reach, under) => h('div', { class: 'dep' }, badge(l), h('span', { class: 'head' }, l.head, under && h('small', {}, under)), times(l, reach));
 const fresh = b => ({ ...b, lines: b.lines.map(l => ({ ...l, times: l.times.filter(t => t.t > now() - 20) })).filter(l => l.times.length) });
 
 function home() {
   draw(null); snap(1);
-  const boards = h('div', {}, wait('Finding departures near you…'));
-  let data = null, at = null;
+  const boards = h('div', {}, skeleton(4)), chips = h('div', { class: 'chips' });
+  let data = null, at = null, more = false;
+  const reach = b => rideMins(b.dist) * 60 + pref.fold;
   const paint = () => {
     if (!data) return;
-    const l = data.map(fresh).filter(b => b.lines.length);
-    boards.replaceChildren(...l.length ? l.map(b => h('button', { class: 'board', style: 'display:block;width:100%', onclick: () => go({ name: 'station', id: b.id }) },
-      h('div', { class: 'row' }, h('h3', { class: 'grow head' }, b.name), h('span', { class: 'dim small' }, miles(b.dist))), b.lines.sort((x, y) => x.times[0].t - y.times[0].t).slice(0, 4).map(lineRow))) : [h('p', { class: 'dim' }, 'No departures near here in the next two hours.')]);
+    const l = data.map(fresh).filter(b => b.lines.length), rail = l.filter(b => b.kind !== 'bus'), seen = new Set(), bus = [];
+    // a bus route once in each direction, at its closest stop
+    for (const b of l.filter(b => b.kind === 'bus')) for (const x of b.lines) { const k = x.route + x.head; if (!seen.has(k)) { seen.add(k); bus.push([b, x]); } }
+    const open = b => () => go({ name: 'station', id: b.id }), n = more ? 9 : 3;
+    boards.replaceChildren(...[
+      rail.length && h('h2', {}, 'Trains and ferries'),
+      rail.slice(0, n).map(b => h('button', { class: 'board', onclick: open(b) }, h('div', { class: 'row' }, h('h3', { class: 'head' }, b.name), h('span', { class: 'away' }, icon('bike'), `${rideMins(b.dist)} min`)),
+        [...b.lines].sort((x, y) => x.route.localeCompare(y.route) || x.times[0].t - y.times[0].t).slice(0, 6).map(x => lineRow(x, reach(b))))),
+      rail.length > 3 && h('button', { class: 'chip', style: 'margin-top:12px', onclick: () => { more = !more; paint(); } }, more ? 'Fewer stations' : `${rail.length - 3} more stations`),
+      bus.length && h('h2', {}, 'Buses'),
+      bus.slice(0, 12).map(([b, x]) => h('button', { class: 'board bus', onclick: open(b) }, lineRow(x, 0, b.name))),
+      !l.length && h('p', { class: 'dim' }, 'No departures near here in the next two hours.')].flat().filter(Boolean));
   };
   const load = async () => {
     const p = me || at; if (!p) return;
-    try { data = (await api(`/api/nearby?at=${p.lat},${p.lon}`)).stations; showStations(data); paint(); } catch (e) { if (!data) boards.replaceChildren(h('p', { class: 'dim' }, e.message)); }
+    try { data = (await api(`/api/nearby?at=${p.lat},${p.lon}`)).stations; showStations(data); paint(); } catch (e) { if (!data) boards.replaceChildren(h('p', { class: 'dim' }, e.message), h('button', { class: 'chip', onclick: load }, 'Try again')); }
   };
-  const s = saved(), rec = store.get('recent', []);
-  const place = (k, t, i) => h('button', { class: 'chip', onclick: () => s[k] ? go({ name: 'plan', to: s[k] }) : go({ name: 'search', save: k }) }, icon(i), s[k] ? t : `Set ${t.toLowerCase()}`);
-  show(h('button', { class: 'where', onclick: () => go({ name: 'search', field: 'to' }) }, icon('search'), 'Where to?'),
-    h('div', { class: 'chips' }, place('home', 'Home', 'home'), place('work', 'Work', 'work'), rec.slice(0, 5).map(p => h('button', { class: 'chip', onclick: () => go({ name: 'plan', to: p }) }, p.name))),
-    h('h2', {}, 'Departures nearby'), boards);
+  const drawChips = () => {
+    const s = saved(), has = n => s.some(p => p.name.toLowerCase() === n), to = p => () => go({ name: 'plan', to: p });
+    chips.replaceChildren(...[s.map(p => h('button', { class: 'chip', onclick: to(p) }, icon(placeIcon(p)), p.name)),
+      !has('home') && h('button', { class: 'chip ask', onclick: () => go({ name: 'search', save: 'Home' }) }, icon('home'), 'Set home'), !has('work') && h('button', { class: 'chip ask', onclick: () => go({ name: 'search', save: 'Work' }) }, icon('work'), 'Set work'),
+      h('button', { class: 'chip ask', onclick: () => go({ name: 'search', save: true }) }, icon('plus'), 'Add place')].flat().filter(Boolean));
+  };
+  drawChips();
+  const last = store.get('recent', []).filter(p => !savedAs(p))[0];
+  show(h('button', { class: 'where', onclick: () => go({ name: 'search', field: 'to' }) }, icon('search'), 'Where to?'), chips,
+    last && h('button', { class: 'item', style: 'margin-top:6px', onclick: () => go({ name: 'plan', to: last }) }, icon('clock'), h('span', { class: 'grow' }, h('b', {}, last.name), last.sub && h('span', { class: 'dim small' }, last.sub))), boards);
   let first = true;
   const center = () => { if (first && me && map) { first = false; map.easeTo({ center: [me.lon, me.lat], zoom: 14, offset: mid() }); } };
   locate(false).then(p => { if (!p) { const c = map?.getCenter(); at = { lat: c?.lat ?? NYC[1], lon: c?.lng ?? NYC[0] }; } else center(); load(); });
@@ -212,21 +282,30 @@ function home() {
 
 function search(s) {
   snap(0);
-  const list = h('div', {}), input = h('input', { class: 'q', type: 'search', placeholder: s.save ? `Address for ${s.save}` : s.field === 'from' ? 'Where from?' : 'Where to?', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', 'aria-label': 'Search for a place' });
+  const list = h('div', {}), input = h('input', { class: 'q', type: 'search', placeholder: s.save ? (s.save === true ? 'Find a place to save' : `Address for ${s.save.toLowerCase()}`) : s.field === 'from' ? 'Where from?' : 'Where to?', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', 'aria-label': 'Search for a place' });
   const pick = p => {
-    if (s.save) { store.set('saved', { ...saved(), [s.save]: { ...p, name: s.save === 'home' ? 'Home' : 'Work', sub: p.name } }); toast(`${s.save === 'home' ? 'Home' : 'Work'} saved`); return history.back(); }
-    remember(p); const n = { name: 'plan', from: s.from, to: s.to, time: s.time, by: s.by, [s.field]: p }; if (p.here) delete n[s.field];
+    if (s.save === true) return editPlace(p, () => history.back());
+    if (s.save) { keep(p, s.save); toast(`Saved ${s.save}`); return history.back(); }
+    if (!savedAs(p)) remember(p);
+    const n = { name: 'plan', from: s.from, to: s.to, time: s.time, by: s.by, [s.field]: p }; if (p.here) delete n[s.field];
     history.replaceState(n, ''); render(n);
   };
-  const row = (p, i) => h('button', { class: 'item', onclick: () => pick(p) }, icon(i), h('span', {}, h('b', {}, p.name), p.sub || p.kind ? h('span', { class: 'dim small' }, [p.kind && !['address', 'street', 'corner'].includes(p.kind) && p.kind[0].toUpperCase() + p.kind.slice(1), p.sub].filter(Boolean).join(', ')) : null));
-  const idle = () => { const v = saved(); list.replaceChildren(...[s.field === 'from' && row({ name: 'Your location', here: true }, 'locate'), !s.save && v.home && row(v.home, 'home'), !s.save && v.work && row(v.work, 'work'), ...store.get('recent', []).map(p => row(p, 'clock'))].filter(Boolean)); };
+  const row = (p, i, star = true) => h('div', { class: 'item' }, h('button', { class: 'main', onclick: () => pick(p) }, icon(i), h('span', { class: 'grow' }, h('b', {}, p.name), p.sub || p.kind ? h('span', { class: 'dim small' }, [p.kind && !['address', 'street', 'corner', 'neighborhood'].includes(p.kind) && p.kind[0].toUpperCase() + p.kind.slice(1), p.sub].filter(Boolean).join(' · ')) : null),
+    me && !p.here && h('span', { class: 'dim small' }, miles(metres(me, p)))), star && !s.save && !p.here && starBtn(p, () => input.value.trim().length > 1 ? run() : idle()));
+  const idle = () => {
+    const rec = store.get('recent', []).filter(p => !savedAs(p)), v = s.save ? [] : saved();
+    list.replaceChildren(...[s.field === 'from' && row({ name: 'Your location', here: true }, 'locate'), v.length && h('h2', {}, 'Saved'), v.map(p => row(p, placeIcon(p))), rec.length && h('h2', {}, 'Recent'), rec.map(p => row(p, 'clock')),
+      !v.length && !rec.length && h('p', { class: 'dim' }, 'Search for an address, corner, station or business. You can also press and hold the map.')].flat().filter(Boolean));
+  };
   let ctl, t, top = null;
+  const kindIcon = p => /ferry/.test(p.kind) ? 'ferry' : /station/.test(p.kind) ? 'train' : 'pin';
   const run = async () => {
     const q = input.value.trim(); ctl?.abort(); top = null; if (q.length < 2) return idle();
     ctl = new AbortController(); const c = map?.getCenter(), a = me || (c ? { lat: c.lat, lon: c.lng } : null);
+    const mine = s.save ? [] : saved().filter(p => p.name.toLowerCase().startsWith(q.toLowerCase()));
     try {
-      const r = await api(`/api/search?q=${encodeURIComponent(q)}${a ? `&at=${a.lat},${a.lon}` : ''}`, { signal: ctl.signal }); top = r[0];
-      list.replaceChildren(...r.length ? r.map(p => row(p, /station/.test(p.kind) ? 'train' : 'pin')) : [h('p', { class: 'dim' }, 'Nothing found. Try a street address, or hold a spot on the map.')]);
+      const r = await api(`/api/search?q=${encodeURIComponent(q)}${a ? `&at=${a.lat},${a.lon}` : ''}`, { signal: ctl.signal }); top = mine[0] || r[0];
+      list.replaceChildren(...mine.length || r.length ? [...mine.map(p => row(p, placeIcon(p))), ...r.map(p => row(p, kindIcon(p)))] : [h('p', { class: 'dim' }, 'Nothing found. Try a street address, or press and hold a spot on the map.')]);
     } catch (e) { if (e.name !== 'AbortError') list.replaceChildren(h('p', { class: 'dim' }, e.message)); }
   };
   input.oninput = () => { clearTimeout(t); t = setTimeout(run, 160); };
@@ -236,6 +315,8 @@ function search(s) {
   return { leave: () => ctl?.abort() };
 }
 
+const skeleton = n => h('div', { class: 'skel', role: 'status', 'aria-label': 'Loading' }, Array.from({ length: n }, () => h('div', {}, h('i'), h('i'), h('i'))));
+
 function strip(j) {
   const T = Math.max(1, j.legs.reduce((a, l) => a + l.en - l.st, 0));
   return h('div', { class: 'strip', 'aria-hidden': 'true' }, j.legs.filter(l => l.en - l.st >= 60).map(l => {
@@ -244,10 +325,10 @@ function strip(j) {
   }));
 }
 const summary = j => {
-  const r = j.legs.filter(l => l.m === 'ride'), up = j.legs.reduce((a, l) => a + (l.m === 'bike' ? l.up || 0 : 0), 0);
-  return [mins(j.bike) ? `${mins(j.bike)} min riding` : 'No riding', up > 15 && `${Math.round(up * 3.28 / 10) * 10} ft climb`, r[0] && `from ${r[0].from}`].filter(Boolean).join(' · ');
+  const up = j.legs.reduce((a, l) => a + (l.m === 'bike' ? l.up || 0 : 0), 0), w = j.legs.reduce((a, l) => a + (l.m === 'walk' ? l.en - l.st : 0), 0);
+  return [mins(j.bike) ? `${mins(j.bike)} min riding` : 'No riding', mins(w) > 2 && `${mins(w)} min walking`, up > 15 && `${Math.round(up * 3.28 / 10) * 10} ft climb`].filter(Boolean).join(' · ');
 };
-
+const TAGS = { Best: 'Best', Fastest: 'Arrives first', 'Fewest transfers': 'Fewest transfers', 'Least biking': 'Least riding' };
 function plan(s) {
   snap(1);
   const list = h('div', {}); let res = null, ctl;
@@ -257,20 +338,25 @@ function plan(s) {
   const paint = () => {
     if (!res) return;
     const open = (j, i) => go({ name: 'trip', j, from: s.from, to: s.to });
-    const vs = (j, t, i) => j ? h('button', { onclick: () => open(j) }, h('b', {}, long(j.arr - res.from)), h('span', { class: 'dim small' }, t)) : h('div', {}, h('b', {}, '–'), h('span', { class: 'dim small' }, t));
+    const soonest = Math.min(...res.options.map(j => j.arr));
+    const vs = (j, t, i) => { const d = j && mins(j.arr - soonest); return h(j ? 'button' : 'div', { onclick: j && (() => open(j)) }, h('span', { class: 'dim small' }, icon(i), t), h('b', {}, !j ? 'No route' : !res.options.length ? long(j.arr - j.leave) : j.arr - soonest < 60 ? 'Same time' : `${long(d * 60)} later`)); };
+    const first = j => {
+      const r = j.legs.find(l => l.m === 'ride'), t = j.leave - now(), go = s.time ? `Leave ${clock(j.leave)}` : t > 60 ? `Leave in ${until(j.leave)}` : 'Leave now';
+      return h('div', { class: 'first' }, h('b', {}, /in \d+:/.test(go) ? `Leave at ${clock(j.leave)}` : go), r && h('span', { class: 'head dim' }, ` for the ${clock(r.st).replace(/ [AP]M/, '')} ${r.route} at ${r.from}`), r?.live && h('span', { class: 'live small' }, 'Live'));
+    };
     list.replaceChildren(...[
       res.options.map(j => h('button', { class: 'card', onclick: () => open(j), onpointerenter: () => draw(j, false) },
-        h('div', { class: 'tag' }, j.tags.join(' · ')), h('div', { class: 'row' }, h('span', { class: 'big' }, long(j.arr - (s.time ? j.leave : Math.max(j.leave, res.from)))), h('span', { class: 'end small dim' }, `${clock(j.leave).replace(/ [AP]M/i, '')} – ${clock(j.arr)}`)),
-        strip(j), h('div', { class: 'small dim' }, summary(j), (() => { const r = j.legs.find(l => l.m === 'ride'); return r && r.st - now() < 5400 && r.st > now() ? [' · ', h('span', { class: r.live && 'live' }, r.route, ' in ', until(r.st))] : null; })()))),
+        h('div', { class: 'tags' }, j.tags.map(t => h('span', { class: t === 'Best' && 'best' }, TAGS[t] || t))),
+        h('div', { class: 'row' }, h('span', { class: 'big' }, long(j.arr - j.leave)), h('span', { class: 'end' }, h('span', { class: 'dim small' }, 'Arrive '), h('b', {}, clock(j.arr)))),
+        strip(j), first(j), h('div', { class: 'small dim' }, summary(j)))),
       !res.options.length && h('p', { class: 'dim' }, 'No trip fits these options.'),
-      h('div', { class: 'vs' }, vs(res.transit, 'Transit only, no bike'), vs(res.bike, 'Bike only')),
-      res.stale.length ? h('p', { class: 'dim small' }, 'Some schedules used here have expired, so times may be off.') : null,
-      h('p', { class: 'dim small' }, res.options.length && !s.time ? 'Door-to-door times count from now, including the wait.' : ''),
-      s.by !== 'arr' && res.options.length ? h('button', { class: 'chip', onclick: () => { s = { ...s, time: Math.round(Math.min(...res.options.map(j => j.leave)) + 120), by: 'dep' }; swapState(s); head(); load(); } }, 'Later trips') : null].flat().filter(Boolean));
+      h('div', { class: 'vs' }, vs(res.transit, 'Without the bike', 'train'), vs(res.bike, 'Bike all the way', 'bike')),
+      s.by !== 'arr' && res.options.length ? h('button', { class: 'chip wide', style: 'justify-content:center', onclick: () => { s = { ...s, time: Math.round(Math.min(...res.options.map(j => j.leave)) + 120), by: 'dep' }; swapState(s); head(); load(); } }, 'Later trips') : null,
+      res.stale.length ? h('p', { class: 'dim small' }, 'Some schedules used here have expired, so times may be off.') : null].flat().filter(Boolean));
   };
   const load = async quiet => {
     ctl?.abort(); ctl = new AbortController(); const sig = ctl.signal;
-    if (!quiet) { res = null; draw(null); list.replaceChildren(wait('Comparing trains, buses, ferries and bike routes…')); }
+    if (!quiet) { res = null; draw(null); list.replaceChildren(skeleton(3)); }
     try {
       const from = s.from || await locate(true), to = s.to || await locate(true);
       if (sig.aborted) return;
@@ -292,7 +378,8 @@ function plan(s) {
     h('div', { class: 'row' }, h('button', { class: 'icon', 'aria-label': 'Close', style: 'margin-inline-start:-12px', onclick: () => go({ name: 'home' }) }, icon('close')),
       h('div', { class: 'ends grow' }, h('button', { class: 'f', onclick: () => edit('from') }, h('span', { class: 'dot' }), h('span', {}, label(s.from))), h('button', { class: 'f', onclick: () => edit('to') }, h('span', { class: 'dot b' }), h('span', {}, label(s.to))),
         h('button', { class: 'swap', 'aria-label': 'Swap start and destination', onclick: () => { s = { ...s, from: s.to, to: s.from }; swapState(s); head(); load(); } }, icon('swap')))),
-    h('div', { class: 'chips' }, h('button', { class: 'chip', onclick: pickTime }, icon('clock'), when()), h('button', { class: 'chip', onclick: openPrefs }, icon('sliders'), 'Options')));
+    h('div', { class: 'chips' }, h('button', { class: 'chip', onclick: pickTime }, icon('clock'), when()), h('button', { class: 'chip', onclick: openPrefs }, icon('sliders'), 'Options'),
+      s.to && !s.to.here && !savedAs(s.to) && h('button', { class: 'chip', onclick: () => editPlace(s.to, head) }, icon('star'), 'Save')));
   head(); show(top, list); load();
   every(45, () => { if (!s.time) load(true); }); every(10, paint);
   return { replan: () => load(), leave: () => ctl?.abort() };
@@ -322,29 +409,43 @@ function trip(s) {
   };
   const replan = () => { const n = { name: 'plan', to: s.to, from: going ? undefined : s.from }; history.replaceState(n, ''); render(n); };
   const current = () => { const t = now(); const i = legs.findIndex(l => l.en > t); return i < 0 ? legs.length : i; };
+  // seconds left on a leg from where the rider is now, when that is known
+  const left = l => {
+    const c = lonlat(l.g).map(([lon, lat]) => ({ lat, lon }));
+    if (me && Date.now() - me.at < 90000) {
+      let k = -1, best = 150; c.forEach((p, i) => { const d = metres(me, p); if (d < best) { best = d; k = i; } });
+      if (k >= 0) { let all = 0, rest = 0; for (let i = 1; i < c.length; i++) { const d = metres(c[i - 1], c[i]); all += d; if (i > k) rest += d; } return all ? rest / all * (l.en - l.st) : 0; }
+    }
+    return Math.max(0, l.en - Math.max(now(), l.st));
+  };
   const what = (l, i) => {
     if (l.m !== 'ride') {
       const n = legs[i + 1];
-      return [h('b', {}, `${l.m === 'bike' ? 'Ride' : 'Walk'} ${n?.m === 'ride' ? `to ${n.from}` : i === legs.length - 1 ? 'to your destination' : ''}`), h('div', { class: 'dim small' }, [`${mins(l.en - l.st) || 1} min`, miles(l.len || 0), l.m === 'bike' && l.up > 8 && `${Math.round(l.up * 3.28 / 10) * 10} ft climb`, l.m === 'bike' && l.lane >= .3 && `${Math.round(l.lane * 100)}% bike lanes`].filter(Boolean).join(' · ')), l.via && h('div', { class: 'dim small' }, 'Via ', l.via)];
+      return [h('b', {}, `${l.m === 'bike' ? 'Ride' : 'Walk'} to ${n?.m === 'ride' ? n.from : s.to?.name && !s.to.here ? s.to.name : 'your destination'}`), h('div', { class: 'dim small' }, [`${mins(l.en - l.st) || 1} min`, miles(l.len || 0), l.m === 'bike' && l.up > 8 && `${Math.round(l.up * 3.28 / 10) * 10} ft climb`, l.m === 'bike' && l.lane >= .3 && `${Math.round(l.lane * 100)}% bike lanes`].filter(Boolean).join(' · ')), l.via && h('div', { class: 'dim small' }, l.via.split(', ').join(' → '))];
     }
-    const late = mins(Math.abs(l.delay || 0));
-    return [h('div', { class: 'row' }, badge(l), h('b', { class: 'head' }, l.head)), h('div', {}, l.from, ' to ', h('b', {}, l.to)),
-      h('div', { class: 'small' }, l.state === 'cancelled' ? h('b', { style: 'color:var(--warn)' }, 'Cancelled') : l.live ? h('span', { class: 'live' }, late < 1 ? 'On time' : l.delay > 0 ? `${late} min late` : `${late} min early`) : h('span', { class: 'dim' }, 'Scheduled'), h('span', { class: 'dim' }, ` · ${mins(l.en - l.st)} min`)),
-      l.next?.filter(n => n.t > l.st + 20).length ? h('div', { class: 'also' }, 'Then', l.next.filter(n => n.t > l.st + 20).slice(0, 3).map(n => h('span', { class: n.live && 'live' }, `${n.route} ${clock(n.t)}`))) : null,
-      l.stops?.length ? h('details', { 'data-k': i }, h('summary', {}, `${l.stops.length} stops between`), l.stops.map(x => h('p', {}, x))) : null,
-      l.alerts?.length ? h('details', { 'data-k': 'a' + i }, h('summary', { style: 'color:var(--warn)' }, `${l.alerts.length} service ${l.alerts.length > 1 ? 'alerts' : 'alert'}`), l.alerts.map(x => h('p', {}, x))) : null];
+    const late = mins(Math.abs(l.delay || 0)), n = (l.stops?.length || 0) + 1, then = (l.next || []).filter(n => n.t > l.st + 20).slice(0, 2);
+    return [h('b', { class: 'stop' }, l.from), h('div', { class: 'row' }, badge(l), h('span', { class: 'head' }, l.head),
+      l.state === 'cancelled' ? h('b', { class: 'small', style: 'color:var(--warn)' }, 'Cancelled') : l.live ? h('span', { class: `small ${late > 3 && l.delay > 0 ? 'late' : 'live'}` }, late < 1 ? 'On time' : l.delay > 0 ? `${late} min late` : `${late} min early`) : h('span', { class: 'dim small' }, 'Scheduled')),
+      h('button', { class: 'also', onclick: () => go({ name: 'upcoming', leg: { route: l.route, kind: l.kind, from: l.from, to: l.to, froms: l.froms, tos: l.tos, st: l.st, walk: legs[i - 1] ? legs[i - 1].en - legs[i - 1].st : 0 } }) }, then.length ? h('span', { class: 'dim' }, 'Or ', then.map((n, i) => [i ? ', ' : '', h('span', { class: n.live && 'live' }, `${n.route === l.route ? '' : n.route + ' '}${clock(n.t).replace(/ [AP]M/, '')}`)])) : null, h('b', {}, 'All departures'), icon('next')),
+      l.alerts?.length ? h('details', { class: 'alert', 'data-k': 'a' + i }, h('summary', {}, l.alerts.length > 1 ? `${l.alerts.length} service alerts` : 'Service alert'), l.alerts.map(x => h('p', {}, x))) : null,
+      l.stops?.length ? h('details', { 'data-k': i }, h('summary', {}, `${n} stops, ${mins(l.en - l.st)} min`), l.stops.map(x => h('p', {}, x))) : h('div', { class: 'dim small', style: 'margin:6px 0' }, `1 stop, ${mins(l.en - l.st)} min`),
+      h('div', { class: 'off' }, h('b', { class: 'stop' }, l.to), h('span', { class: 'dim small' }, `Get off at ${clock(l.en)}`))];
   };
   const paint = () => {
     const open = new Set([...$('view').querySelectorAll('details[open]')].map(d => d.dataset.k)), cur = current(), end = Math.max(legs.at(-1).en, 0), bad = trouble(), l = legs[cur], c = going ? cur : -1;
     let top;
     if (going) {
-      const nx = legs.slice(cur).find(x => x.m === 'ride' && x.st > now());
-      top = !l ? h('h1', {}, 'You should be there') : l.m === 'ride' && l.st <= now() ? [h('div', { class: 'dim' }, `Get off at ${l.to} in`), h('div', { class: 'count' }, until(l.en))]
-        : nx ? [h('div', { class: 'dim' }, `${nx.route} from ${nx.from} leaves in`), h('div', { class: `count ${nx.live ? 'live' : ''}` }, until(nx.st))] : [h('div', { class: 'dim' }, 'Arrive in'), h('div', { class: 'count' }, until(end))];
-    } else top = [h('h1', {}, long(end - legs[0].st)), h('div', { class: 'dim' }, legs[0].st - now() > 60 ? `Leave in ${until(legs[0].st).replace(/^(\d+:.*)$/, 'time for $1')}` : 'Leave now', `, arrive ${clock(end)}`)];
-    show(h('div', { class: 'row' }, backBtn(), h('div', { class: 'grow' }, top), h('button', { class: 'go', onclick: () => { going = !going; swapState({ ...s, going }); going ? begin() : stop(); paint(); } }, going ? 'End' : [icon('nav'), 'Go'])),
+      const k = legs.findIndex((x, i) => i >= cur && x.m === 'ride' && x.st > now()), nx = legs[k], big = (a, t, c, b) => [h('div', { class: 'head' }, a), h('div', { class: `count ${c || ''}` }, t), b && h('div', { class: 'small' }, b)];
+      if (!l) top = h('h1', {}, 'You should be there');
+      else if (l.m === 'ride' && l.st <= now()) top = big(`Get off at ${l.to}`, until(l.en), '', h('span', { class: 'dim' }, clock(l.en)));
+      else if (nx) {
+        const spare = nx.st - now() - legs.slice(cur, k).reduce((a, x, i) => a + (i ? x.en - x.st : left(x)), 0) - (legs[k - 1]?.m === 'bike' ? pref.fold : 0);
+        top = big(`${nx.route} at ${nx.from}`, until(nx.st), nx.live && 'live', spare > 90 ? h('span', { class: 'dim' }, `${mins(spare)} min to spare`) : spare > -30 ? h('b', { class: 'late' }, 'Tight. Go straight there') : h('b', { class: 'late' }, 'You may miss it'));
+      } else top = big('Arrive in', until(end), '', h('span', { class: 'dim' }, clock(end)));
+    } else { const t = legs[0].st - now(); top = [h('h1', {}, long(end - legs[0].st)), h('div', { class: 'dim' }, `${t < 60 ? 'Leave now' : t < 3600 ? `Leave in ${until(legs[0].st)}` : `Leave at ${clock(legs[0].st)}`} · arrive ${clock(end).replace(/ [AP]M/, '')}`)]; }
+    show(h('div', { class: 'row stick' }, backBtn(), h('div', { class: 'grow' }, top), h('button', { class: `go ${going ? 'stop' : ''}`, onclick: () => { going = !going; swapState({ ...s, going }); going ? begin() : stop(); paint(); } }, going ? 'End' : [icon('nav'), 'Go'])),
       bad && h('div', { class: 'note' }, h('span', {}, bad), h('button', { onclick: replan }, 'New route')),
-      h('div', { style: 'margin-top:14px' }, legs.map((l, i) => h('div', { class: `leg ${l.m} ${i === c ? 'now' : ''}` }, h('time', {}, clock(l.st).replace(/ [AP]M/i, '')), h('div', { class: 'bar', style: `background:${l.m === 'bike' ? 'var(--bike)' : l.m === 'ride' ? hue(l) : ''}` }), h('div', { class: 'what' }, what(l, i)))),
+      h('div', { style: 'margin-top:14px' }, legs.map((l, i) => h('div', { class: `leg ${l.m} ${i === c ? 'now' : going && i < c ? 'done' : ''}` }, h('time', {}, clock(l.st).replace(/ [AP]M/i, '')), h('div', { class: 'bar', style: `background:${l.m === 'bike' ? 'var(--bike)' : l.m === 'ride' ? hue(l) : ''}` }), h('div', { class: 'what' }, what(l, i)))),
         h('div', { class: 'leg' }, h('time', {}, clock(end).replace(/ [AP]M/i, '')), h('span', { class: 'dot b', style: 'justify-self:center;margin-top:5px' }), h('b', {}, s.to?.name || 'Destination'))));
     $('view').querySelectorAll('details').forEach(d => { d.open = open.has(d.dataset.k); });
   };
@@ -361,14 +462,37 @@ function trip(s) {
   return { leave: () => { document.removeEventListener('visibilitychange', seen); vehicle?.remove(); lock?.release?.(); } };
 }
 
+// every coming train or bus that makes one ride of a trip
+function upcoming(s) {
+  snap(1);
+  const l = s.leg, body = h('div', {}, skeleton(4)); let list = null;
+  const paint = () => {
+    if (!list) return;
+    const n = list.filter(x => x.t > now() - 20);
+    body.replaceChildren(...n.length ? n.map(x => { const mine = Math.abs(x.t - l.st) < 45, t = x.t - now();
+      return h('div', { class: `board next ${mine ? 'mine' : ''}` }, h('div', { class: 'dep' }, badge({ ...x, kind: l.kind }), h('span', { class: 'head' }, x.head, h('small', {}, mine ? h('b', {}, 'In your trip · ') : null, `Arrives ${clock(x.arr)}`)),
+        h('span', { class: 'when' }, h('b', { class: x.live && 'live' }, until(x.t).replace(/ [AP]M$/, '')), h('small', {}, t < 3600 ? clock(x.t) : x.live ? '' : 'Scheduled')))); }) : [h('p', { class: 'dim' }, 'Nothing more is scheduled for now.')]);
+  };
+  const load = async () => { try { list = (await api(`/api/next?from=${encodeURIComponent(l.froms)}&to=${encodeURIComponent(l.tos)}&time=${l.st}`)).next || []; paint(); } catch (e) { if (!list) body.replaceChildren(h('p', {}, e.message)); } };
+  show(h('div', { class: 'row stick' }, backBtn(), h('div', { class: 'grow' }, h('h1', {}, l.from), h('div', { class: 'dim' }, `To ${l.to}`))), body);
+  load(); every(20, load); every(5, paint);
+  return {};
+}
+
 function station(s) {
   snap(1); draw(null);
-  const body = h('div', {}, wait('Loading departures…')); let b = null;
-  const title = h('h1', { class: 'grow' }, 'Station');
-  const paint = () => { if (!b) return; const f = fresh(b); body.replaceChildren(...f.lines.length ? f.lines.map(l => h('div', { class: 'board' }, h('div', { class: 'row' }, badge(l), h('b', {}, l.head)), h('div', { class: 'also', style: 'font-size:16px' }, l.times.map(t => h('span', { class: t.live && 'live' }, until(t.t)))))) : [h('p', { class: 'dim' }, 'No departures in the next two hours.')],
-    ...(b.alerts?.length ? [h('h2', {}, 'Service alerts'), ...[...new Set(b.alerts)].map(a => h('p', { class: 'small' }, a))] : [])); };
-  const load = async () => { try { const first = !b; b = (await api('/api/station?id=' + encodeURIComponent(s.id))).station; title.textContent = b.name; paint(); if (first) map?.easeTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 14.5), offset: mid() }); } catch (e) { if (!b) body.replaceChildren(h('p', {}, e.message)); } };
-  show(h('div', { class: 'row' }, backBtn(), title), h('div', { class: 'chips', style: 'margin-bottom:8px' }, h('button', { class: 'chip', onclick: () => b && go({ name: 'plan', to: { name: b.name, lat: b.lat, lon: b.lon } }) }, icon('nav'), 'Directions here')), body);
+  const body = h('div', {}, skeleton(3)), away = h('div', { class: 'dim small' }), save = h('span'); let b = null;
+  const title = h('h1', {}, 'Station');
+  const reach = () => me ? rideMins(metres(me, b)) * 60 + pref.fold : 0;
+  const paint = () => {
+    if (!b) return;
+    const f = fresh(b), more = l => { const t = l.times.slice(3, 7); return t.length ? `Then ${t.map(x => clock(x.t).replace(/ [AP]M/, '')).join(', ')}` : null; };
+    away.textContent = me ? `${rideMins(metres(me, b))} min ride away` : '';
+    body.replaceChildren(...f.lines.length ? f.lines.map(l => h('div', { class: 'board' }, lineRow(l, reach(), more(l)))) : [h('p', { class: 'dim' }, 'No departures in the next two hours.')],
+      ...(b.alerts?.length ? [h('h2', {}, 'Service alerts'), ...[...new Set(b.alerts)].map(a => h('p', { class: 'small' }, a))] : []));
+  };
+  const load = async () => { try { const first = !b; b = (await api('/api/station?id=' + encodeURIComponent(s.id))).station; title.textContent = b.name; const star = () => save.replaceChildren(starBtn({ name: b.name, lat: b.lat, lon: b.lon }, star)); star(); paint(); if (first) map?.easeTo({ center: [b.lon, b.lat], zoom: Math.max(map.getZoom(), 14.5), offset: mid() }); } catch (e) { if (!b) body.replaceChildren(h('p', {}, e.message)); } };
+  show(h('div', { class: 'row' }, backBtn(), h('div', { class: 'grow' }, title, away), save), h('div', { class: 'chips', style: 'margin-bottom:8px' }, h('button', { class: 'chip', onclick: () => b && go({ name: 'plan', to: { name: b.name, lat: b.lat, lon: b.lon } }) }, icon('nav'), 'Directions here')), body);
   load(); every(20, load); every(5, paint);
   return {};
 }

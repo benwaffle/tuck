@@ -253,7 +253,7 @@ func (a *App) nearby(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	take(rail, 8)
-	take(bus, 8)
+	take(bus, 14)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Dist < out[j].Dist })
 	reply(w, r, map[string]any{"now": time.Now().Unix(), "stations": out})
 }
@@ -285,6 +285,29 @@ func (a *App) search(w http.ResponseWriter, r *http.Request) {
 		f = []Found{}
 	}
 	reply(w, r, f)
+}
+
+// next lists the coming departures from one stop to another.
+func (a *App) next(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	a.used()
+	now := time.Now()
+	when := now
+	if n, err := strconv.ParseInt(v.Get("time"), 10, 64); err == nil && n > now.Unix()+6*3600 {
+		when = time.Unix(n-600, 0) // a trip planned for later
+	}
+	wd, err := a.on(when.In(nyc))
+	if err != nil {
+		fail(w, 422, err.Error())
+		return
+	}
+	f, ok1 := wd.TT.StopID[v.Get("from")]
+	t, ok2 := wd.TT.StopID[v.Get("to")]
+	if !ok1 || !ok2 {
+		fail(w, 404, "no such stop")
+		return
+	}
+	reply(w, r, map[string]any{"now": now.Unix(), "next": wd.direct(f, t, int32(when.Unix()-wd.TT.Base), 15)})
 }
 
 type Status struct {
@@ -394,6 +417,16 @@ func (a *App) routes() http.Handler {
 	m.HandleFunc("GET /api/nearby", ready(a.nearby))
 	m.HandleFunc("GET /api/station", ready(a.station))
 	m.HandleFunc("GET /api/search", ready(a.search))
+	m.HandleFunc("GET /api/next", ready(a.next))
+	m.HandleFunc("GET /api/where", ready(func(w http.ResponseWriter, r *http.Request) {
+		p, err := point2(r.URL.Query().Get("at"))
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		f, _ := a.places.Near(p[0], p[1])
+		reply(w, r, f)
+	}))
 	m.HandleFunc("POST /api/status", ready(a.status))
 	m.HandleFunc("GET /healthz", a.health)
 	sub, _ := fs.Sub(webFS, "web")
