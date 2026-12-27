@@ -226,7 +226,41 @@ func (tt *Timetable) Link(g *Graph) (unlinked int) {
 		s.Node, s.Link = n, int32(accessTime(s.Kind, s.Name)+d/1.3)
 	}
 	tt.chain(len(g.Lat))
+	tt.deadEnds(g)
 	return
+}
+
+// deadEnds finds the nodes beyond which there is nothing: no stop and no way on. Each keeps
+// the way back out; -1 means the node is not in a dead end.
+func (tt *Timetable) deadEnds(g *Graph) {
+	n := int32(len(g.Lat))
+	deg, out := make([]int32, n), make([]int32, n)
+	var todo []int32
+	for i := range n {
+		out[i], deg[i] = -1, g.Off[i+1]-g.Off[i]
+		if deg[i] == 1 && tt.NodeStop[i] < 0 {
+			todo = append(todo, i)
+		}
+	}
+	for k := 0; k < len(todo); k++ {
+		v := todo[k]
+		if deg[v] != 1 {
+			continue
+		}
+		for z := g.Off[v]; z < g.Off[v+1]; z++ {
+			if u := g.To[z]; out[u] != v && u != v {
+				if out[u] >= 0 {
+					continue
+				}
+				out[v] = u
+				if deg[u]--; deg[u] == 1 && tt.NodeStop[u] < 0 {
+					todo = append(todo, u)
+				}
+				break
+			}
+		}
+	}
+	tt.out = out
 }
 
 // chain lists the stops at each street node.

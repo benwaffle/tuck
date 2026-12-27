@@ -111,6 +111,7 @@ func randomWorld(r *rand.Rand) world {
 		}
 	}
 	tt.chain(n)
+	tt.deadEnds(g)
 	live := &Live{Hidden: make([]uint64, len(tt.Trips)/64+1)}
 	for i := range tt.Trips {
 		if r.Intn(10) == 0 {

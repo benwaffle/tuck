@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"slices"
 	"sync"
 )
 
@@ -149,7 +150,7 @@ type search struct {
 	trade    int32 // tenths: riding a later option must save, per unit of delay
 	speedy   bool  // arrival time only
 	horizon  int32
-	nodeOnly bool
+	inner    []int32 // the dead ends that lead to the target
 }
 
 func newSearch(w *World, q Query) *search {
@@ -162,6 +163,9 @@ func newSearch(w *World, q Query) *search {
 	s.dst, d2 = w.nearest(q.To[0], q.To[1])
 	if s.src < 0 || s.dst < 0 {
 		return s
+	}
+	for n := s.dst; n >= 0; n = w.TT.out[n] {
+		s.inner = append(s.inner, n)
 	}
 	s.pre, s.end = int32(d1/.13), int32(d2/.13)
 	s.dep = q.Dep * 10
@@ -441,6 +445,9 @@ func (s *search) street(src []int32, bike bool, rides uint8) {
 					continue
 				}
 				to, arr, bk, leg := g.To[z], l.arr+c, l.bike, l.leg+c
+				if tt.out[to] == l.at && !slices.Contains(s.inner, to) {
+					continue
+				}
 				if bike {
 					bk += c
 				}
@@ -578,9 +585,15 @@ func (s *search) arrival() int32 {
 	if s.src < 0 || s.dst < 0 {
 		return -1
 	}
-	s.run(true, s.dep+6*36000, 0)
-	if s.target < 0 {
-		return -1
+	// Try a tight limit first; most trips take less than twice the time nothing can beat.
+	for limit := s.lb[s.src]*3/2 + 12000; ; limit += limit / 4 {
+		s.run(true, s.dep+min(limit, 6*36000), 0)
+		if s.target >= 0 {
+			break
+		}
+		if limit >= 6*36000 {
+			return -1
+		}
 	}
 	return (s.best + 9) / 10
 }
@@ -591,6 +604,9 @@ func (s *search) solve() []int32 {
 		return nil
 	}
 	slack := min(int32(12000), max(6000, (s.best-s.dep)/4))
+	if s.best-s.dep > 5400*10 {
+		slack = 9000 // long trips cost the most to search, and gain the least from it
+	}
 	if s.q.exact {
 		slack = 6 * 36000
 	}

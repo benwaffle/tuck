@@ -94,9 +94,19 @@ int main(int c,char**v){
     e.bf=bt(fl[i][0],g,e.b);e.bb=bt(fl[i][1],-g,e.a);e.flag=(fl[i][0]?1:0)|(fl[i][1]?2:0)|(st[i]<=1.0?4:0);}
   // keep the largest component
   vector<int> uf(N.size());for(size_t i=0;i<uf.size();i++)uf[i]=i;auto fd=[&](int x){while(uf[x]!=x)x=uf[x]=uf[uf[x]];return x;};for(auto&e:Es)uf[fd(e.a)]=fd(e.b);
-  vector<int> sz(N.size());for(size_t i=0;i<N.size();i++)sz[fd(i)]++;int big=max_element(sz.begin(),sz.end())-sz.begin();
+  vector<char> mainc;vector<int> sz(N.size());for(size_t i=0;i<N.size();i++)sz[fd(i)]++;int big=max_element(sz.begin(),sz.end())-sz.begin();
+  // Join stretches that meet at a point with no other way on: same street, same rules, up to 120 m. Costs stay exact.
+  {vector<int> dg(N.size());vector<array<int,2>> ad(N.size(),{-1,-1});for(size_t i=0;i<Es.size();i++)for(int v:{Es[i].a,Es[i].b}){if(dg[v]<2)ad[v][dg[v]]=i;dg[v]++;}
+    vector<vector<pair<int,bool>>> pc(Es.size());vector<char> gone(Es.size());vector<pair<int,int>> og(Es.size());for(size_t i=0;i<Es.size();i++){pc[i]={{(int)i,false}};og[i]={Es[i].g0,Es[i].g1};}
+    auto turn=[&](int i){auto&e=Es[i];swap(e.a,e.b);swap(e.bf,e.bb);e.flag=(e.flag&4)|((e.flag&1)<<1)|((e.flag&2)>>1);reverse(pc[i].begin(),pc[i].end());for(auto&p:pc[i])p.second=!p.second;};
+    for(size_t v=0;v<N.size();v++){if(dg[v]!=2||ad[v][0]==ad[v][1])continue;int i=ad[v][0],j=ad[v][1];if(Es[i].b!=(int)v)turn(i);if(Es[j].a!=(int)v)turn(j);auto&x=Es[i];auto&y=Es[j];
+      if(x.a==(int)v||y.b==(int)v||x.a==y.b||x.name!=y.name||x.flag!=y.flag||(x.bf<0)!=(y.bf<0)||(x.bb<0)!=(y.bb<0)||(x.w<0)!=(y.w<0)||x.len+y.len>120)continue;
+      if(x.bf>=0)x.bf+=y.bf;if(x.bb>=0)x.bb+=y.bb;if(x.w>=0)x.w+=y.w;x.len+=y.len;x.b=y.b;pc[i].insert(pc[i].end(),pc[j].begin(),pc[j].end());pc[j].clear();gone[j]=1;dg[v]=0;if(dg[y.b]==2)for(int&k:ad[y.b])if(k==j)k=i;}
+    vector<int> to(N.size(),-1);vector<P> N2;vector<float> el2,geo2;vector<char> big2;vector<E> E2;auto nn=[&](int v){if(to[v]<0){to[v]=N2.size();N2.push_back(N[v]);el2.push_back(el[v]);big2.push_back(fd(v)==big);}return to[v];};
+    for(size_t i=0;i<Es.size();i++){if(gone[i])continue;E e=Es[i];e.a=nn(e.a);e.b=nn(e.b);e.g0=geo2.size()/2;bool first=true;for(auto[p,r]:pc[i]){int n=og[p].second-og[p].first;for(int k=first?0:1;k<n;k++){int q=r?og[p].second-1-k:og[p].first+k;geo2.push_back(geo[2*q]);geo2.push_back(geo[2*q+1]);}first=false;}e.g1=geo2.size()/2;E2.push_back(e);}
+    cerr<<"joined "<<N.size()-N2.size()<<" points\n";N.swap(N2);el.swap(el2);geo.swap(geo2);Es.swap(E2);mainc.swap(big2);}
   ofstream f(out,ios::binary);auto wr=[&](auto x){f.write((char*)&x,sizeof x);};
-  wr((int)N.size());for(size_t i=0;i<N.size();i++){wr((float)N[i].lat);wr((float)N[i].lon);wr(el[i]);wr((int)(fd(i)==big));}
+  wr((int)N.size());for(size_t i=0;i<N.size();i++){wr((float)N[i].lat);wr((float)N[i].lon);wr(el[i]);wr((int)mainc[i]);}
   wr((int)Es.size());for(auto&e:Es){wr(e.a);wr(e.b);wr(e.len);wr(e.bf);wr(e.bb);wr(e.w);wr(e.g0);wr(e.g1);wr(e.name);wr((int)e.flag);}
   wr((int)(geo.size()/2));f.write((char*)geo.data(),geo.size()*4);wr((int)names.size());for(auto&s:names){wr((int)s.size());f.write(s.data(),s.size());}
   cerr<<"nodes "<<N.size()<<" edges "<<Es.size()<<" main comp "<<sz[big]<<"\n";}

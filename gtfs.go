@@ -164,6 +164,7 @@ type Timetable struct {
 	ByID     map[string]int32 // ns|service offset|trip key
 	StopID   map[string]int32 // ns|stop id
 	RouteID  map[string]int32 // ns|route id
+	out      []int32          // see deadEnds
 	served   map[int32]bool   // islands with a stop
 	Stale    []string         // feeds whose schedule has expired and is standing in
 }
@@ -531,8 +532,12 @@ func LoadTimetable(dir string, date time.Time, logf func(string, ...any)) (*Time
 			if fd.NS == "path" { // each platform is its own stop, with no parent
 				p = v[1]
 			}
+			name := calm(strings.Clone(v[1]))
+			if strings.HasPrefix(name, "Terminal ") {
+				name = map[string]string{"airjfk": "JFK ", "airewr": "Newark Airport "}[fd.NS] + name
+			}
 			i := int32(len(tt.Stops))
-			tt.Stops = append(tt.Stops, Stop{Feed: uint8(fi), ID: strings.Clone(v[0]), Name: calm(strings.Clone(v[1])), Lat: float32(la), Lon: float32(lo), Node: -1, Station: -1})
+			tt.Stops = append(tt.Stops, Stop{Feed: uint8(fi), ID: strings.Clone(v[0]), Name: name, Lat: float32(la), Lon: float32(lo), Node: -1, Station: -1})
 			tt.StopID[k], local[tt.Stops[i].ID] = i, i
 			sk := fd.NS + ":" + p
 			s, ok := stationAt[sk]
@@ -602,7 +607,7 @@ func LoadTimetable(dir string, date time.Time, logf func(string, ...any)) (*Time
 			l, t := evs[id], trips[id]
 			sort.SliceStable(l, func(i, j int) bool { return l[i].seq < l[j].seq })
 			unwrap(len(l), func(i int) (*int32, *int32) { return &l[i].a, &l[i].d })
-			// untimed stops sit evenly between timed ones
+			// untimed stops sit between timed ones, by distance
 			for i := 0; i < len(l); i++ {
 				if l[i].a >= 0 {
 					continue
@@ -616,8 +621,16 @@ func LoadTimetable(dir string, date time.Time, logf func(string, ...any)) (*Time
 					i--
 					continue
 				}
+				far := make([]float64, j-i+1) // from the last timed stop to each of the next
+				for k := range far {
+					x, y := &tt.Stops[l[i+k-1].stop], &tt.Stops[l[i+k].stop]
+					far[k] = metres(x.Lat, x.Lon, y.Lat, y.Lon) + 1
+					if k > 0 {
+						far[k] += far[k-1]
+					}
+				}
 				for k := i; k < j; k++ {
-					l[k].a = l[i-1].d + (l[j].a-l[i-1].d)*int32(k-i+1)/int32(j-i+1)
+					l[k].a = l[i-1].d + int32(float64(l[j].a-l[i-1].d)*far[k-i]/far[j-i])
 					l[k].d = l[k].a
 				}
 			}

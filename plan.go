@@ -428,18 +428,17 @@ func (w *World) departBy(q Query, by int32) (int32, bool) {
 		return a, a >= 0 && a <= by
 	}
 	a, ok := try(q.Dep)
-	if a < 0 {
-		return 0, false
-	}
 	lo, hi := q.Dep, by // lo works, hi does not
 	for !ok {
-		hi, lo = lo, lo-max(900, a-by+300)
-		if lo < 0 {
+		if lo < 0 || by-lo > 9*3600 {
 			return 0, false
 		}
-		if a, ok = try(lo); a < 0 {
-			return 0, false
+		back := int32(1800) // nothing runs this late: try earlier
+		if a >= 0 {
+			back = max(900, a-by+300)
 		}
+		hi, lo = lo, lo-back
+		a, ok = try(lo)
 	}
 	for hi-lo > 60 {
 		m := (lo + hi) / 2
@@ -480,6 +479,9 @@ func (w *World) Plan(q Query, by int32) (*Plan, error) {
 	run(&bike, func(q *Query) { q.Mode, q.MaxBike = ModeBike, 6*3600 })
 	wg.Wait()
 	out.Options = choose(any, out.From)
+	if out.Options == nil {
+		out.Options = []Journey{} // not null, for the app
+	}
 	best := func(js []Journey) *Journey {
 		var b *Journey
 		for i := range js {

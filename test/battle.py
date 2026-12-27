@@ -73,12 +73,15 @@ if __name__=='__main__':
         def s(x):
             h,m,q=(x or '0:0:-1').strip().split(':') if (x or '').strip() else ('0','0','-1');return int(h)*3600+int(m)*60+int(q)
         for t,st,a,d in D.iter_rows(): at[st].add((t,s(a),s(d)))
+        blank={st:{t for t,a,_ in v if a<0} for st,v in at.items()}
         miss=[]
         for a,b,st,en,d in need[ns]:
             hit=False
             for o in(0,86400,-86400):
                 x,y=st-base(d)+o,en-base(d)+o
                 if {t for t,_,q in at[a] if q==x}&{t for t,q,_ in at[b] if q==y or q==y-86400}: hit=True;break
+            # agencies leave out the times at minor stops; the app estimates those
+            if not hit and (blank[a]|blank[b])&{t for t,_,_ in at[a]}&{t for t,_,_ in at[b]}: count['at stops without a published time']+=1;hit=True
             if not hit: miss.append((ns,a,b,st-base(d),en-base(d)))
         return len(need[ns]),miss
     with ThreadPoolExecutor(3) as ex:

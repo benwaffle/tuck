@@ -25,7 +25,7 @@ Timetables download on the first start and refresh themselves.
 | Variable | Default | |
 |---|---|---|
 | `TUCK_LISTEN` | `:8080` | |
-| `TUCK_DATA` | `data` | timetables (about 130 MB); can be lost without harm |
+| `TUCK_DATA` | `data` | timetables (about 165 MB); can be lost without harm |
 | `TUCK_MAPS` | `data` | folder with the street graph and search index |
 | `NJT_USERNAME`, `NJT_PASSWORD` | | NJ Transit developer account, for its live times |
 
@@ -43,7 +43,7 @@ The Docker build does this by itself. By hand (needs g++, libosmium2-dev, osmium
 
 ## Deploy
 
-**Fly.io**: about 900 MB of memory at the busiest, so `fly.toml` asks for 2 GB.
+**Fly.io**: about 1.4 GB of memory at the busiest, so `fly.toml` asks for 2 GB.
 
     fly apps create tuck        # or change the name in fly.toml
     fly tokens create deploy -a tuck | gh secret set FLY_API_TOKEN     # CI then deploys every push to main

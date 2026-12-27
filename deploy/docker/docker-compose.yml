@@ -10,7 +10,7 @@ services:
       - NJT_PASSWORD=${NJT_PASSWORD:-}
     volumes:
       - data:/data  # timetables, fetched again if lost
-    mem_limit: 1200m
+    mem_limit: 2g
     restart: unless-stopped
 
 volumes:

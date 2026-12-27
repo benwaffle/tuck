@@ -365,3 +365,28 @@ func TestState(t *testing.T) {
 		}
 	}
 }
+
+func TestUntimedStops(t *testing.T) {
+	dir := t.TempDir()
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for n, s := range map[string]string{
+		"calendar.txt":   "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nx,1,1,1,1,1,1,1,20260101,20271231\n",
+		"routes.txt":     "route_id,route_short_name,route_type\nr,1,3\n",
+		"trips.txt":      "route_id,service_id,trip_id\nr,x,t\n",
+		"stops.txt":      "stop_id,stop_name,stop_lat,stop_lon\na,A,40.7,-74\nb,B,40.79,-74\nc,C,40.8,-74\n",
+		"stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nt,8:00:00,8:00:00,a,1\nt,,,b,2\nt,8:20:00,8:20:00,c,3\n",
+	} {
+		w, _ := z.Create(n)
+		w.Write([]byte(s))
+	}
+	z.Close()
+	os.WriteFile(dir+"/lakeland.zip", b.Bytes(), 0o644)
+	tt, err := LoadTimetable(dir, time.Date(2026, 12, 28, 12, 0, 0, 0, nyc), t.Logf)
+	if err != nil || len(tt.Pats) != 1 {
+		t.Fatal(err)
+	}
+	if got := tt.Pats[0].Arr(0, 1) - 8*3600; got < 17*60 || got > 19*60 {
+		t.Errorf("B, nine tenths of the way, is reached after %d s of 1200", got)
+	}
+}

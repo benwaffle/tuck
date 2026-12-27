@@ -20,7 +20,7 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=map /map /map
 COPY --from=build /tuck /tuck
 COPY --from=build --chown=65532:65532 /data /data
-ENV TUCK_MAPS=/map TUCK_DATA=/data GOMEMLIMIT=900MiB
+ENV TUCK_MAPS=/map TUCK_DATA=/data GOMEMLIMIT=1200MiB
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=90s CMD ["/tuck", "healthcheck"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=180s CMD ["/tuck", "healthcheck"]
 ENTRYPOINT ["/tuck"]

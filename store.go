@@ -197,7 +197,7 @@ func (a *App) on(d time.Time) (*World, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(a.days) >= 2 {
+	if len(a.days) >= 1 {
 		clear(a.days)
 	}
 	a.days[key] = tt

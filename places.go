@@ -20,6 +20,7 @@ type Places struct {
 	items   []item
 	areas   []item
 	areaAt  map[[2]int][]int32
+	odd     []string          // house numbers such as "37-15"
 	townAt  map[[2]int]string // town by map cell, for streets without addresses
 }
 
@@ -30,7 +31,7 @@ type street struct {
 type house struct {
 	n        int32
 	la, lo   float32
-	numbered string // set when the number is not a plain integer
+	numbered int32 // when the number is not a plain integer, where it is in Places.odd; else 0
 }
 type item struct {
 	kind, name, norm, area string
@@ -80,7 +81,7 @@ func LoadPlaces(path string, g *Graph) (*Places, error) {
 			return nil, err
 		}
 	}
-	p := &Places{g: g, areaAt: map[[2]int][]int32{}, townAt: map[[2]int]string{}}
+	p := &Places{g: g, areaAt: map[[2]int][]int32{}, townAt: map[[2]int]string{}, odd: []string{""}}
 	weight := map[string]float64{"city": 6, "borough": 6, "town": 5, "village": 5, "suburb": 4, "neighbourhood": 3, "quarter": 3, "hamlet": 2,
 		"university": 3, "college": 2, "hospital": 2, "museum": 3, "park": 2, "stadium": 3, "terminal": 3, "aerodrome": 7, "attraction": 2, "theatre": 1, "library": 1, "marketplace": 1, "mall": 2}
 	type raw struct {
@@ -114,6 +115,9 @@ func LoadPlaces(path string, g *Graph) (*Places, error) {
 		case "A":
 			addr = append(addr, raw{strings.Clone(v[1]), in(v[2]), in(v[5]), float32(la), float32(lo)})
 		default:
+			if v[1] == "surveillance" || v[1] == "vending_machine" || v[1] == "vending machine" {
+				continue
+			}
 			it := item{kind: in(v[1]), name: strings.Clone(v[2]), norm: norm(v[2]), area: in(v[5]), la: float32(la), lo: float32(lo), w: weight[v[1]]}
 			if v[0] == "P" && (it.kind == "suburb" || it.kind == "neighbourhood" || it.kind == "quarter" || it.kind == "hamlet") {
 				k := [2]int{int(la * 50), int(lo * 50)}
@@ -144,7 +148,8 @@ func LoadPlaces(path string, g *Graph) (*Places, error) {
 		if n, err := strconv.Atoi(a.n); err == nil {
 			h.n = int32(n)
 		} else {
-			h.n, h.numbered = houseNum(a.n), a.n
+			h.n, h.numbered = houseNum(a.n), int32(len(p.odd))
+			p.odd = append(p.odd, a.n)
 		}
 		p.streets[i].h = append(p.streets[i].h, h)
 	}
@@ -315,7 +320,7 @@ func (p *Places) Search(q string, tt *Timetable, la, lo float32, n int) []Found 
 				}
 			}
 			h := s.h[best]
-			label := h.numbered
+			label := p.odd[h.numbered]
 			if label == "" {
 				label = strconv.Itoa(int(h.n))
 			}
@@ -486,7 +491,7 @@ func (p *Places) Near(la, lo float32) (Found, bool) {
 				continue
 			}
 			if d := metres(la, lo, h.la, h.lo); d < best {
-				n := h.numbered
+				n := p.odd[h.numbered]
 				if n == "" {
 					n = strconv.Itoa(int(h.n))
 				}
