@@ -168,7 +168,7 @@ func poll(ctx context.Context, n *njt) *Snapshot {
 	get("PATH", "path", func() ([]byte, error) { return fetch(ctx, pathArrivals) })
 	if n != nil {
 		for _, x := range []struct{ name, ns, api, method string }{
-			{"NJ Transit rail", "njr", "rail", "getTripUpdates"}, {"NJ Transit rail alerts", "njr", "rail", "getAlerts"},
+			{"NJ Transit rail", "njr", "rail", "getTripUpdates"}, {"NJ Transit rail alerts", "njr", "rail", "getAlerts"}, {"NJ Transit rail positions", "njr", "rail", "getVehiclePositions"},
 			{"NJ Transit bus", "njb", "bus", "getTripUpdates"}, {"NJ Transit bus alerts", "njb", "bus", "getAlerts"},
 			{"NJ Transit bus positions", "njb", "bus", "getVehiclePositions"},
 		} {

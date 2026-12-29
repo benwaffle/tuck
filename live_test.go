@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -416,5 +417,97 @@ func TestScheduleSourceChanged(t *testing.T) {
 		if hits != c.want {
 			t.Errorf("step %d: %d downloads, want %d", i, hits, c.want)
 		}
+	}
+}
+
+func TestNJTExpiredToken(t *testing.T) {
+	logins, sick := 0, `null`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseMultipartForm(1 << 20)
+		switch {
+		case r.URL.Path == "/authenticateUser":
+			logins++
+			w.Write([]byte(`{"Authenticated":"True","UserToken":"new"}`))
+		case r.FormValue("token") == "new" && r.URL.Path == "/getTripUpdates":
+			w.Write([]byte("data"))
+		case r.URL.Path == "/broken":
+			w.WriteHeader(500)
+			w.Write([]byte(`{"errorMessage":"GTFS error"}`))
+		default:
+			w.WriteHeader(500)
+			w.Write([]byte(sick))
+		}
+	}))
+	defer srv.Close()
+	n := newNJT("u", "p", t.TempDir())
+	n.busBase = srv.URL + "/"
+	for i, s := range []string{`null`, `{"errorMessage":"Invalid token."}`} {
+		sick = s
+		n.token["bus"] = njtToken{"old", time.Now()}
+		if _, err := n.call(t.Context(), "bus", "getTripUpdates"); err == nil || logins != i {
+			t.Error("a token just given was thrown away", err, logins)
+		}
+		// issued long enough ago, yet today by the clock
+		n.token["bus"] = njtToken{"old", time.Now().Add(-4 * time.Hour)}
+		if b, err := n.call(t.Context(), "bus", "getTripUpdates"); err != nil || string(b) != "data" || logins != i+1 {
+			t.Error(string(b), err, logins)
+		}
+	}
+	if _, err := n.call(t.Context(), "bus", "broken"); err == nil || !strings.Contains(err.Error(), "GTFS error") {
+		t.Error("the reason was lost:", err)
+	}
+}
+
+func TestNJTScheduleSource(t *testing.T) {
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for _, n := range []string{"stops.txt", "trips.txt", "stop_times.txt"} {
+		z.Create(n)
+	}
+	z.Close()
+	api, public, down := 0, 0, true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/getToken":
+			w.Write([]byte(`{"Authenticated":"True","UserToken":"tok"}`))
+		case "/getGTFS":
+			api++
+			if down {
+				w.Write([]byte(`{"errorMessage":"GTFS error"}`))
+				return
+			}
+			w.Write(b.Bytes())
+		default:
+			public++
+			w.Write(b.Bytes())
+		}
+	}))
+	defer srv.Close()
+	a := &App{dir: t.TempDir(), retry: map[string]time.Time{}}
+	os.Mkdir(a.dir+"/gtfs", 0o755)
+	f := []FeedDef{{Name: "njt_rail", NS: "njr", URLs: []string{srv.URL + "/public"}}}
+	get := func(step string, wantAPI, wantPublic int) {
+		a.download(t.Context(), f)
+		a.download(t.Context(), f)
+		if api != wantAPI || public != wantPublic {
+			t.Errorf("%s: %d from the API and %d public, want %d and %d", step, api, public, wantAPI, wantPublic)
+		}
+	}
+	get("no account", 0, 1)
+	a.njt = newNJT("u", "p", a.dir)
+	a.njt.railBase = srv.URL + "/"
+	get("API down", 1, 2)
+	clear(a.retry)
+	down = false
+	get("API back", 2, 2)
+}
+
+func TestLinkIn(t *testing.T) {
+	page := []byte(`<a href="/terms">x</a><a href="https://evil.test/X_GTFS.zip"></a><a href="https://a.test/f/9.zip?a=1&amp;dn=X_GTFS.zip">`)
+	if u, err := linkIn("https://a.test/data", page, "X_GTFS.zip"); err != nil || u != "https://a.test/f/9.zip?a=1&dn=X_GTFS.zip" {
+		t.Error(u, err)
+	}
+	if _, err := linkIn("https://a.test/data", page, "Y.zip"); err == nil {
+		t.Error("found what is not there")
 	}
 }

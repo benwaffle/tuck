@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -47,6 +50,10 @@ func (a *App) download(ctx context.Context, feeds []FeedDef) {
 		st, err := os.Stat(path)
 		from := []byte(strings.Join(f.URLs, "\n"))
 		was, _ := os.ReadFile(path + ".from")
+		dev := a.njt != nil && (f.NS == "njb" || f.NS == "njr")
+		if dev {
+			from = append(from, viaAPI...)
+		}
 		// a copy from a source since replaced is no good, however recent
 		if err == nil && time.Since(st.ModTime()) < every && bytes.Equal(was, from) {
 			continue
@@ -60,13 +67,19 @@ func (a *App) download(ctx context.Context, feeds []FeedDef) {
 		slots <- true
 		wg.Go(func() {
 			defer func() { <-slots }()
-			changed, err := a.downloadOne(ctx, f, path)
+			changed, public, err := a.downloadOne(ctx, f, path)
 			if err != nil {
 				log.Printf("schedule %s: %v", f.Name, err)
 				mu.Lock()
 				a.retry[f.Name] = time.Now().Add(30 * time.Minute)
 				mu.Unlock()
 				return
+			}
+			if dev && public { // try the developer API again before long
+				from = bytes.TrimSuffix(from, []byte(viaAPI))
+				mu.Lock()
+				a.retry[f.Name] = time.Now().Add(4 * time.Hour)
+				mu.Unlock()
 			}
 			if err := os.WriteFile(path+".from", from, 0o644); err != nil {
 				log.Printf("schedule %s: %v", f.Name, err)
@@ -79,11 +92,13 @@ func (a *App) download(ctx context.Context, feeds []FeedDef) {
 	wg.Wait()
 }
 
-func (a *App) downloadOne(ctx context.Context, f FeedDef, path string) (bool, error) {
+const viaAPI = "\ndeveloper API"
+
+// downloadOne reports whether the schedule changed, and whether it came from its public address.
+func (a *App) downloadOne(ctx context.Context, f FeedDef, path string) (changed, public bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	var b []byte
-	var err error
 	// The developer API's schedule is the one its live feed refers to.
 	if a.njt != nil && (f.NS == "njb" || f.NS == "njr") {
 		if b, err = a.njt.call(ctx, map[string]string{"njb": "bus", "njr": "rail"}[f.NS], "getGTFS"); err != nil {
@@ -95,6 +110,7 @@ func (a *App) downloadOne(ctx context.Context, f FeedDef, path string) (bool, er
 		b = airTrainNewark()
 	}
 	if b == nil {
+		public = true
 		for _, u := range f.URLs {
 			if b, err = getSchedule(ctx, u); err == nil {
 				break
@@ -104,22 +120,32 @@ func (a *App) downloadOne(ctx context.Context, f FeedDef, path string) (bool, er
 		err = checkSchedule(b)
 	}
 	if err != nil {
-		return false, err
+		return false, public, err
 	}
 	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b) {
 		now := time.Now()
-		return false, os.Chtimes(path, now, now)
+		return false, public, os.Chtimes(path, now, now)
 	}
 	if err := os.WriteFile(path+".new", b, 0o644); err != nil {
-		return false, err
+		return false, public, err
 	}
-	return true, os.Rename(path+".new", path)
+	return true, public, os.Rename(path+".new", path)
 }
 
-func getSchedule(ctx context.Context, url string) ([]byte, error) {
+func getSchedule(ctx context.Context, addr string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 80*time.Second)
 	defer cancel()
-	r, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	// "page#file.zip" is a file whose address changes, linked from a page
+	if page, name, ok := strings.Cut(addr, "#"); ok {
+		b, err := fetch(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		if addr, err = linkIn(page, b, name); err != nil {
+			return nil, err
+		}
+	}
+	r, err := http.NewRequestWithContext(ctx, "GET", addr, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -252,4 +278,24 @@ func (a *App) run() {
 			}
 		}
 	}
+}
+
+var hrefs = regexp.MustCompile(`href="([^"]+)"`)
+
+// linkIn finds the address on a page that mentions a file.
+func linkIn(page string, b []byte, name string) (string, error) {
+	base, err := url.Parse(page)
+	if err != nil {
+		return "", err
+	}
+	for _, m := range hrefs.FindAllSubmatch(b, -1) {
+		if h := html.UnescapeString(string(m[1])); strings.Contains(h, name) {
+			u, err := base.Parse(h)
+			if err != nil || u.Host != base.Host || u.Scheme != base.Scheme {
+				continue
+			}
+			return u.String(), nil
+		}
+	}
+	return "", fmt.Errorf("no link to %s on %s", name, page)
 }

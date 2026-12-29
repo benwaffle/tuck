@@ -69,6 +69,10 @@ func TestQuietStop(t *testing.T) {
 		Trips:    []Trip{{Key: "k", Head: "B", Shape: -1}},
 		Pats:     []Pattern{{Stops: []int32{0, 1}, Flags: []uint8{3, 3}, Times: []int32{36000, 36000, 36600, 36600}, Trips: []int32{0}}},
 		StopPats: [][]StopPat{{{0, 0}}, {{0, 1}}}}
+	tt.Stations = append(tt.Stations, Station{ID: "x:b", Name: "B", Kind: Bus, Stops: []int32{1}})
+	if !tt.boards(0) || tt.boards(1) {
+		t.Error("the last stop takes nobody on, the first does")
+	}
 	w := &World{TT: tt}
 	for _, c := range []struct {
 		at, lines int

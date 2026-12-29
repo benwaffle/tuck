@@ -174,6 +174,18 @@ func (w *World) board(si int32, sec int32, each int) Board {
 	return b
 }
 
+// boards says whether anyone can ever get on at a station: some stops only let people off, or guide the driver.
+func (tt *Timetable) boards(si int32) bool {
+	for _, s := range tt.Stations[si].Stops {
+		for _, x := range tt.StopPats[s] {
+			if p := &tt.Pats[x.Pat]; int(x.Pos) < p.N()-1 && p.Flags[x.Pos]&1 != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // bearing is the way buses leave a stop, or 0 where they go every which way.
 func (tt *Timetable) bearing(si int32) int {
 	var x, y, n float64
@@ -290,6 +302,9 @@ func (a *App) nearby(w http.ResponseWriter, r *http.Request) {
 		for _, x := range l {
 			if n == 0 {
 				break
+			}
+			if !wd.TT.boards(x.i) {
+				continue
 			}
 			b := wd.board(x.i, sec, 3)
 			b.Dist = int(x.d)

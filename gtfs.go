@@ -75,7 +75,7 @@ var feedDefs = []FeedDef{
 	{"downtown", "downtown", "", []string{"https://mjcaction.com/MJC_GTFS_Public/downtown_nyc_google_transit.zip", mobilityDB("new-york-downtown-alliance-gtfs-519")}},
 	{"raillink", "raillink", "", []string{ny511 + "Hudson_Rail_Link.zip"}},
 
-	{"nice", "nice", "NICE", []string{"https://www.nicebus.com/NICE/media/nicebus-gtfs/NICE_GTFS.zip", mobilityDB("new-york-nassau-inter-county-express-nice-bus-gtfs-521")}},
+	{"nice", "nice", "NICE", []string{"https://www.nicebus.com/opendata#NICE_GTFS.zip", mobilityDB("new-york-nassau-inter-county-express-nice-bus-gtfs-521")}},
 	{"suffolk", "suffolk", "Suffolk Transit", []string{"https://tracksctbus.org/gtfs", mobilityDB("new-york-suffolk-county-transit-gtfs-3115")}},
 	{"longbeach", "longbeach", "Long Beach Bus", []string{ny511 + "City_of_Long_Beach.zip"}},
 	{"glencove", "glencove", "Glen Cove", []string{ny511 + "City_Of_Glen_Cove.zip"}},

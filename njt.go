@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"os"
@@ -61,8 +62,34 @@ func (n *njt) post(ctx context.Context, url string, f map[string]string) ([]byte
 		return nil, err
 	}
 	r.Header.Set("Content-Type", w.FormDataContentType())
-	return do(r)
+	res, err := web.Do(r)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	out, err := io.ReadAll(io.LimitReader(res.Body, 256<<20))
+	if err != nil {
+		return nil, err
+	}
+	// Errors are JSON, with any status; a missing or malformed token gets a bare null.
+	if s := bytes.TrimSpace(out); bytes.EqualFold(s, []byte("null")) {
+		return nil, errToken
+	} else if len(s) > 0 && s[0] == '{' {
+		var e struct{ ErrorMessage string }
+		json.Unmarshal(s, &e)
+		if m := strings.ToLower(e.ErrorMessage); strings.Contains(m, "token") && !strings.Contains(m, "limit") {
+			return nil, errToken
+		} else if m != "" {
+			return nil, errors.New(e.ErrorMessage)
+		}
+	}
+	if res.StatusCode != 200 {
+		return nil, fmt.Errorf("HTTP %d", res.StatusCode)
+	}
+	return out, nil
 }
+
+var errToken = errors.New("invalid token")
 
 func (n *njt) login(ctx context.Context, api string) (string, error) {
 	n.mu.Lock()
@@ -75,12 +102,12 @@ func (n *njt) login(ctx context.Context, api string) (string, error) {
 	}
 	method := map[string]string{"rail": "getToken", "bus": "authenticateUser"}[api]
 	b, err := n.post(ctx, n.base(api)+method, map[string]string{"username": n.user, "password": n.pass})
-	var a struct{ Authenticated, UserToken, ErrorMessage string }
+	var a struct{ Authenticated, UserToken string }
 	if err == nil {
 		err = json.Unmarshal(b, &a)
 	}
 	if err == nil && (a.UserToken == "" || !strings.EqualFold(a.Authenticated, "true")) {
-		err = fmt.Errorf("login refused: %s", a.ErrorMessage)
+		err = errors.New("login refused: wrong username or password, or no access to this API")
 	}
 	if err != nil {
 		n.failedUntil[api] = time.Now().Add(4 * time.Hour)
@@ -99,10 +126,30 @@ func (n *njt) call(ctx context.Context, api, method string) ([]byte, error) {
 		return nil, err
 	}
 	b, err := n.post(ctx, n.base(api)+method, map[string]string{"token": t})
-	if err == nil && len(b) > 0 && b[0] == '{' { // errors arrive as JSON with status 200
-		var e struct{ ErrorMessage string }
-		json.Unmarshal(b, &e)
-		return nil, fmt.Errorf("%s: %s", method, e.ErrorMessage)
+	if errors.Is(err, errToken) && n.forget(api, t) {
+		if t, err = n.login(ctx, api); err == nil {
+			b, err = n.post(ctx, n.base(api)+method, map[string]string{"token": t})
+		}
 	}
-	return b, err
+	if err == nil && len(b) > 0 && b[0] == '{' {
+		err = errors.New("unexpected answer")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", method, err)
+	}
+	return b, nil
+}
+
+// forget drops a token that no longer works, unless it is so new that another would do no better:
+// only ten logins a day are allowed. It reports whether to log in again.
+func (n *njt) forget(api, token string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.token[api].Token == token {
+		if time.Since(n.token[api].At) < 3*time.Hour {
+			return false
+		}
+		delete(n.token, api)
+	}
+	return true
 }
