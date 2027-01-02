@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"math"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -476,6 +478,26 @@ func english(t *rt.TranslatedString) string {
 	return strings.TrimSpace(s)
 }
 
+var (
+	bareRoute = regexp.MustCompile(`(?i)^((bus|rail|line|routes?|no\.?)\s+)*[a-z]{0,3}\d*[a-z]{0,2}([\s,/&-]+[a-z]{0,3}\d+[a-z]{0,2})*:?$`)
+	tagRe     = regexp.MustCompile(`<[^>]*>`)
+)
+
+// alertText is an alert's headline. NJ Transit puts only the route number there, and what matters in the description.
+func alertText(head, more string) string {
+	if !bareRoute.MatchString(head) {
+		return head
+	}
+	r := []rune(strings.Join(strings.Fields(html.UnescapeString(tagRe.ReplaceAllString(more, " "))), " "))
+	if bareRoute.MatchString(string(r)) {
+		return ""
+	}
+	if len(r) > 400 {
+		r = append([]rune(strings.TrimSpace(string(r[:399]))), '…')
+	}
+	return string(r)
+}
+
 func (b *liveBuilder) alert(ns string, a *rt.Alert, now time.Time) {
 	on := len(a.ActivePeriod) == 0
 	for _, p := range a.ActivePeriod {
@@ -483,7 +505,7 @@ func (b *liveBuilder) alert(ns string, a *rt.Alert, now time.Time) {
 			on = true
 		}
 	}
-	head := english(a.HeaderText)
+	head := alertText(english(a.HeaderText), english(a.DescriptionText))
 	if !on || head == "" {
 		return
 	}

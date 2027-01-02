@@ -511,3 +511,15 @@ func TestLinkIn(t *testing.T) {
 		t.Error("found what is not there")
 	}
 }
+
+func TestAlertText(t *testing.T) {
+	for _, c := range [][3]string{{"746", "<p>Route 746 &amp; 748:  detour on Main St.</p>", "Route 746 & 748: detour on Main St."}, {"", "Detour", "Detour"}, {"72", "", ""}, {"72", "72", ""},
+		{"Routes 72, 74", "No service", "No service"}, {"No trains at 125 St", "long story", "No trains at 125 St"}, {"Delays", "", "Delays"}} {
+		if got := alertText(c[0], c[1]); got != c[2] {
+			t.Errorf("%q: %q, want %q", c[0], got, c[2])
+		}
+	}
+	if n := len([]rune(alertText("1", strings.Repeat("é ", 900)))); n > 400 {
+		t.Error(n, "letters")
+	}
+}
